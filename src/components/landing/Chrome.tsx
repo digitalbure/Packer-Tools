@@ -16,7 +16,7 @@ export function jumpToSection(e: React.MouseEvent<HTMLAnchorElement>, id: string
   (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open');
 }
 
-export function startWithGoogle() {
+export function startFree() {
   openSignIn('register');
 }
 
@@ -45,7 +45,7 @@ export function SiteHeader({ signedIn, onMarketplace }: { signedIn: boolean; onM
           {signedIn ? (
             <a className="pl-btn pl-btn--primary pl-btn--small" href="#/dashboard">Open your workspace</a>
           ) : (
-            <button type="button" className="pl-btn pl-btn--primary pl-btn--small" onClick={startWithGoogle}>Start free</button>
+            <button type="button" className="pl-btn pl-btn--primary pl-btn--small" onClick={startFree}>Start free</button>
           )}
           <details className="pl-menu">
             <summary aria-label="Open menu">Menu</summary>

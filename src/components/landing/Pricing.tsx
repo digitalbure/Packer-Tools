@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { FeatureKey, Plan } from '../../types';
 import { useAuth } from '../../providers/AuthProvider';
 import { num, trialLabel } from './plans';
-import { startWithGoogle } from './Chrome';
+import { startFree } from './Chrome';
 
 const BASE: string[] = ['Gear library and packing lists', 'Foam layout designer', 'Travel case blueprints', 'QR labels and share links', 'Reminders'];
 const INCLUDED: [FeatureKey, string][] = [
@@ -76,8 +76,8 @@ export default function Pricing({ plans, signedIn, contactEmail }: { plans: Plan
                 {signedIn ? (
                   <a className={`pl-btn ${p.id === featuredId ? 'pl-btn--primary' : 'pl-btn--ghost'}`} href="#/dashboard">Open your workspace</a>
                 ) : (
-                  <button type="button" className={`pl-btn ${p.id === featuredId ? 'pl-btn--primary' : 'pl-btn--ghost'}`} onClick={startWithGoogle}>
-                    {paid && trial ? `Start the ${trial}` : 'Start free with Google'}
+                  <button type="button" className={`pl-btn ${p.id === featuredId ? 'pl-btn--primary' : 'pl-btn--ghost'}`} onClick={startFree}>
+                    {paid && trial ? `Start the ${trial}` : 'Start free'}
                   </button>
                 )}
 

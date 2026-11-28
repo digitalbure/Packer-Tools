@@ -4,7 +4,7 @@ import { useAuth } from '../providers/AuthProvider';
 import Marketplace from './Marketplace';
 import CaseHero from '../components/landing/CaseHero';
 import Pricing from '../components/landing/Pricing';
-import { SiteHeader, SiteFooter, startWithGoogle, jumpToSection } from '../components/landing/Chrome';
+import { SiteHeader, SiteFooter, startFree, jumpToSection } from '../components/landing/Chrome';
 import { ClaudeSection, Faq, FinalCta, HowItRuns, Kiosk, Modules, Problems, Versus, Who } from '../components/landing/sections';
 import { activePlans, num, planBadge, trialLabel } from '../components/landing/plans';
 import { useLandingFonts } from '../components/landing/useLandingFonts';
@@ -73,7 +73,7 @@ function HomeContent({ user, adminSettings, setLandingView }: Pick<HomePageProps
               <div className="pl-hero__actions">
                 {signedIn
                   ? <a className="pl-btn pl-btn--primary" href="#/dashboard">Open your workspace</a>
-                  : <button type="button" className="pl-btn pl-btn--primary" onClick={startWithGoogle}>Start free</button>}
+                  : <button type="button" className="pl-btn pl-btn--primary" onClick={startFree}>Start free</button>}
                 <a className="pl-btn pl-btn--ghost" href="#how" onClick={e => jumpToSection(e, 'how')}>See how a job runs</a>
               </div>
               {facts.length > 0 && (
