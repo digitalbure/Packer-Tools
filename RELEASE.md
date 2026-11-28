@@ -1,6 +1,6 @@
 # 🚀 Release Information & Production Build Guide
 
-## Current Application Version: `v6.31.0`
+## Current Application Version: `v6.32.0`
 **Status:** Stable Production Release  
 **Environment:** GCP Cloud Run Container (Vite Node Proxy)  
 **Database/Backend:** Google Firestore + Firebase Authentication
@@ -14,6 +14,17 @@ This document provides complete instructions on how to build, run, and tag this 
 Below is the consolidated history of Packer Tools, tracing all production rollouts back to the original container deployment.
 
 ---
+
+### 🎬 Release: v6.32.0 (A 3D Scroll Journey at /journey)
+*Released on: November 29, 2026*
+A new public page, `/#/journey`, that shows how a job runs in Packer Tools as a scroll-driven 3D scene (three.js). A flight case holding the same sample kit as the landing-page hero starts closed, explodes apart, gets packed back from a list, tagged with tape labels, signed out at a kiosk tablet, taken on the road, and comes back with the missing item counted.
+- Seven chapters, each describing something the app does today (catalogue, packing lists with progress, Label Studio tags and QR codes, kiosk check-out, offline queue, return and the missing-item count). Everything shown is labelled as sample data; the kiosk line names the plan from live plan data, like the landing page.
+- Built from simple procedural shapes in the brand palette (concrete, foam, tape, hazard orange as the only signal colour). No 3D model files.
+- Scroll maps to one pure function, `poseAt(progress)` (`src/journey/timeline.ts`), covered by `tests/journey-timeline.mts` (15 checks, in `npm test`). Rendering is in `src/journey/scene.ts`.
+- **Lightweight for everyone else:** the page is lazy-loaded and three.js is its own 129 KB (gzipped) chunk, so the landing page and the rest of the app are unchanged. Rendering pauses when the page is off screen and GPU resources are released on leaving.
+- **Fallbacks:** with reduced-motion turned on or no WebGL, the page shows the illustrated case and the seven chapters as plain sections. On narrow screens the case moves up and the cards sit at the bottom.
+- Links: "Watch it in 3D" in the landing hero, "In 3D" in the header. The shared header gained a `variant="page"` so its links work off the home page, and the signed-out layout treats `/journey` like the landing page (no app navbar).
+- Not verified here: frame rate on real devices. In the preview browser (software-rendered) it ran at roughly 35 fps; please check it on a real laptop and phone.
 
 ### 🎨 Release: v6.31.0 (Marketplace: On-Brand Redesign, Pass 3 — My Listings Console)
 *Released on: November 29, 2026*

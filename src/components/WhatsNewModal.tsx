@@ -25,8 +25,29 @@ export default function WhatsNewModal({ isOpen, onClose }: WhatsNewModalProps) {
 
   const releases = [
     {
-      version: 'v6.31.0',
+      version: 'v6.32.0',
       tag: 'Latest',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'See a Job Run in 3D',
+      date: 'November 2026',
+      icon: Layers,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'A scroll-through 3D tour of a job',
+          desc: "Open /journey and scroll: a case of kit opens, comes apart, gets packed from a list, tagged, signed out at a kiosk, taken on the road and counted back in.",
+          badge: 'New'
+        },
+        {
+          title: 'Plain version if 3D is off or unavailable',
+          desc: "If your device has reduced motion turned on or no WebGL, you get the same seven chapters as a simple page.",
+          badge: 'Accessibility'
+        },
+      ],
+    },
+    {
+      version: 'v6.31.0',
+      tag: 'Stable',
       tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
       title: 'My Listings, On Brand',
       date: 'November 2026',

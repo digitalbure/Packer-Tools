@@ -46,6 +46,7 @@ const lazyWithRetry = (importFn: () => Promise<any>) => {
 
 // Lazy-loaded Pages
 const HomePage = lazyWithRetry(() => import('../pages/HomePage'));
+const JourneyPage = lazyWithRetry(() => import('../pages/JourneyPage'));
 const LabelStudio = lazyWithRetry(() => import('../pages/LabelStudio'));
 const Dashboard = lazyWithRetry(() => import('../pages/Dashboard'));
 const PackingListDetail = lazyWithRetry(() => import('../pages/PackingListDetail'));
@@ -157,6 +158,7 @@ export function AnimatedRoutes() {
   return (
     <Suspense fallback={<LazySpinner />}>
       <Routes location={location}>
+        <Route path="/journey" element={<JourneyPage user={user} adminSettings={adminSettings} />} />
         <Route path="/" element={user ? <Navigate to="/dashboard" /> : (adminSettings?.rootVisibility === 'auth_only' ? <AuthGate adminSettings={adminSettings} /> : <HomePage user={user} adminSettings={adminSettings} landingView={landingView} setLandingView={setLandingView} />)} />
         
         {/* Protected Routes */}

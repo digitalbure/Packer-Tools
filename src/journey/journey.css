@@ -1,0 +1,26 @@
+/* 3D journey page. Tokens and base come from landing.css (.pt-lp). */
+.jr { position: relative; height: 750vh; background: var(--concrete); }
+.jr__stage { position: sticky; top: 0; height: 100vh; overflow: hidden; }
+.jr__canvas { display: block; width: 100%; height: 100%; }
+.jr__hud { position: absolute; left: 1rem; top: 5rem; display: inline-flex; gap: .5rem; align-items: center; background: var(--tape); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); padding: .375rem .75rem; font: 400 1rem var(--f-marker); color: var(--marker); transform: rotate(-1.5deg); pointer-events: none; }
+.jr__scrollhint { position: absolute; left: 50%; bottom: 1.25rem; translate: -50% 0; font: 700 .8125rem var(--f-data); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-soft); transition: opacity .3s; pointer-events: none; }
+.jr__chapters { position: relative; z-index: 2; margin-top: -50vh; }
+.jr__chapter { height: 100vh; display: flex; align-items: center; padding: 0 clamp(1rem, 5vw, 4rem); pointer-events: none; }
+.jr__chapter:nth-child(even) { justify-content: flex-end; }
+.jr__card { pointer-events: auto; width: min(26rem, 100%); background: var(--tape); border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); padding: 1.25rem 1.5rem 1.5rem; color: var(--ink); }
+.jr__step { display: inline-block; font: 400 1rem var(--f-marker); color: var(--marker); transform: rotate(-2deg); margin-bottom: .375rem; }
+.jr__title { font-family: var(--f-display); font-weight: 900; text-transform: uppercase; line-height: .95; font-size: clamp(1.75rem, 4vw, 2.5rem); margin: 0 0 .625rem; }
+.jr__body { margin: 0; font-size: 1rem; line-height: 1.5; }
+.jr__note { margin: .75rem 0 0; padding-top: .625rem; border-top: 2px dashed var(--line); font: 600 .875rem var(--f-data); color: var(--ink-soft); }
+.jr__cta { margin-top: 1rem; display: flex; flex-wrap: wrap; gap: .75rem; }
+.jr__fine { max-width: 40rem; margin: 0 auto; padding: 1.25rem; text-align: center; font: 600 .875rem var(--f-data); color: var(--ink-soft); }
+
+/* Static fallback (reduced motion or no WebGL) */
+.jr-static { padding-block: 3rem; display: grid; gap: 2rem; }
+.jr-static .jr__card { width: min(36rem, 100%); }
+
+@media (max-width: 40rem) {
+  .jr__chapter, .jr__chapter:nth-child(even) { align-items: flex-end; justify-content: stretch; padding-bottom: 1.5rem; }
+  .jr__card { width: 100%; padding: 1rem 1.125rem 1.125rem; }
+  .jr__title { font-size: 1.625rem; }
+}

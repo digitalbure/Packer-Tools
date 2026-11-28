@@ -75,6 +75,7 @@ function HomeContent({ user, adminSettings, setLandingView }: Pick<HomePageProps
                   ? <a className="pl-btn pl-btn--primary" href="#/dashboard">Open your workspace</a>
                   : <button type="button" className="pl-btn pl-btn--primary" onClick={startFree}>Start free</button>}
                 <a className="pl-btn pl-btn--ghost" href="#how" onClick={e => jumpToSection(e, 'how')}>See how a job runs</a>
+                <a className="pl-btn pl-btn--ghost" href="#/journey">Watch it in 3D</a>
               </div>
               {facts.length > 0 && (
                 <div className="pl-hero__facts pl-fine pl-soft">{facts.map(f => <p key={f}>{f}</p>)}</div>
