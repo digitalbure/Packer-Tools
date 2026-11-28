@@ -180,6 +180,28 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
   const [invitedEmails, setInvitedEmails] = useState<{ id: string; email: string; invitedAt: string }[]>([]);
   const [waitingList, setWaitingList] = useState<{ id: string; email: string; industry: string; role: string; howHelp: string; painPointsBg: string; status: string; createdAt: string }[]>([]);
   const [newInviteEmail, setNewInviteEmail] = useState('');
+  const [emailBetaInvite, setEmailBetaInvite] = useState(true);
+  const [sendingBetaInvite, setSendingBetaInvite] = useState<string | null>(null);
+
+  const sendBetaInviteEmail = async (email: string, quiet = false): Promise<boolean> => {
+    setSendingBetaInvite(email);
+    try {
+      const res = await authenticatedFetch('/api/invites/beta', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'The email could not be sent.');
+      if (!quiet) toast.success(`Invite emailed to ${email}.`);
+      return true;
+    } catch (e: any) {
+      toast.error(quiet ? `Authorized ${email}, but the email was not sent: ${e.message}` : e.message);
+      return false;
+    } finally {
+      setSendingBetaInvite(null);
+    }
+  };
   const [betaSearchQuery, setBetaSearchQuery] = useState('');
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -2565,8 +2587,12 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
                         email: trimmed,
                         invitedAt: new Date().toISOString()
                       });
-                      toast.success(`Success! Authorized email "${trimmed}".`);
                       setNewInviteEmail('');
+                      if (emailBetaInvite) {
+                        if (await sendBetaInviteEmail(trimmed, true)) toast.success(`Authorized ${trimmed} and emailed the invite.`);
+                      } else {
+                        toast.success(`Authorized ${trimmed}. Send them the link yourself: https://packer.tools`);
+                      }
                     } catch (error) {
                       console.error("Failed to add invite:", error);
                       toast.error("Failed to save invitation.");
@@ -2590,6 +2616,10 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
                     <span>Authorize</span>
                   </button>
                 </form>
+                <label className="flex items-center gap-2 text-xs text-neutral-600 font-medium cursor-pointer select-none">
+                  <input type="checkbox" checked={emailBetaInvite} onChange={(e) => setEmailBetaInvite(e.target.checked)} className="h-4 w-4" />
+                  <span>Email them an invite with the sign-up link</span>
+                </label>
               </div>
 
               <div className="bg-white p-6 rounded-3xl border border-neutral-100 shadow-sm space-y-4">
@@ -2620,6 +2650,14 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
                             Invited: {inv.invitedAt ? new Date(inv.invitedAt).toLocaleDateString() : 'Unknown'}
                           </p>
                         </div>
+                        <button
+                          type="button"
+                          disabled={sendingBetaInvite === inv.email}
+                          onClick={() => sendBetaInviteEmail(inv.email)}
+                          className="p-1 px-2.5 mr-2 bg-neutral-900 text-white rounded-lg text-[10px] font-bold hover:bg-neutral-800 transition cursor-pointer disabled:opacity-50"
+                        >
+                          {sendingBetaInvite === inv.email ? 'Sending...' : 'Send invite'}
+                        </button>
                         <button
                           type="button"
                           onClick={async () => {

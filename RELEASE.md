@@ -1,6 +1,6 @@
 # 🚀 Release Information & Production Build Guide
 
-## Current Application Version: `v6.33.0`
+## Current Application Version: `v6.34.0`
 **Status:** Stable Production Release  
 **Environment:** GCP Cloud Run Container (Vite Node Proxy)  
 **Database/Backend:** Google Firestore + Firebase Authentication
@@ -14,6 +14,15 @@ This document provides complete instructions on how to build, run, and tag this 
 Below is the consolidated history of Packer Tools, tracing all production rollouts back to the original container deployment.
 
 ---
+
+### ✉️ Release: v6.34.0 (Email Invites for Beta and Organizations)
+*Released on: November 29, 2026*
+Adding someone to the beta list or inviting them to an organization only saved a record; nothing was sent, so the admin had to message them separately. Now:
+- **Beta Program tab:** a checkbox (on by default) emails the sign-up link when you authorize an address, and each row on the list has a **Send invite** button to re-send.
+- **Organizations:** the invite dialog has an **Email them the invitation** checkbox (on by default), and each pending invitation has an **Email invite** button. The invitation screen text now says where the person will see it.
+- The email names the organization, role and inviter, tells them to use that exact address, and (for email/password sign-ups) to verify it first, since invitations only apply to verified addresses (v6.29.0).
+- **Safeguards** (`server/routes/invites.ts`, `server/admin/invites.ts`): recipient and organization come from the stored invitation, never the request; only an owner, admin or manager of the same organization (or a super admin) can email an org invitation, and beta invites are admin-only; the same invite can't be re-sent within 5 minutes; per-user hourly rate limit. If delivery fails, the invitation stays saved and the message says the email was not sent, and the throttle is released.
+- Needs working email (see Admin Settings, Emails and SMTP). `tests/invites.mts` (13 checks) is in `npm test`. Not exercised here: the screens (need a signed-in admin) and real delivery.
 
 ### 👤 Release: v6.33.0 (Admin: Real Accounts for Manually Added Users, and Linking Old Ones)
 *Released on: November 29, 2026*
