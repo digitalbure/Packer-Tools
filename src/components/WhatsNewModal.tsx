@@ -25,8 +25,29 @@ export default function WhatsNewModal({ isOpen, onClose }: WhatsNewModalProps) {
 
   const releases = [
     {
-      version: 'v6.30.0',
+      version: 'v6.31.0',
       tag: 'Latest',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'My Listings, On Brand',
+      date: 'November 2026',
+      icon: ShoppingBag,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'The Listings console matches the rest of the marketplace',
+          desc: "Listings, bookings, the calendar, reservations and all three dialogs are rebuilt on the same design, with plainer wording throughout.",
+          badge: 'Design'
+        },
+        {
+          title: 'Booking links open the booking form',
+          desc: "Copied booking links now use the correct address and scroll straight to the booking form.",
+          badge: 'Fix'
+        },
+      ],
+    },
+    {
+      version: 'v6.30.0',
+      tag: 'Stable',
       tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
       title: 'Seller Storefronts, On Brand',
       date: 'November 2026',

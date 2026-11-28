@@ -1,6 +1,6 @@
 # 🚀 Release Information & Production Build Guide
 
-## Current Application Version: `v6.30.0`
+## Current Application Version: `v6.31.0`
 **Status:** Stable Production Release  
 **Environment:** GCP Cloud Run Container (Vite Node Proxy)  
 **Database/Backend:** Google Firestore + Firebase Authentication
@@ -14,6 +14,15 @@ This document provides complete instructions on how to build, run, and tag this 
 Below is the consolidated history of Packer Tools, tracing all production rollouts back to the original container deployment.
 
 ---
+
+### 🎨 Release: v6.31.0 (Marketplace: On-Brand Redesign, Pass 3 — My Listings Console)
+*Released on: November 29, 2026*
+Last of the three marketplace passes. `ListingsModule.tsx` (`/listings`, the seller's console) moved from generic Tailwind (86 off-brand patterns) onto the shared `.mk-*` / `.bk-*` brand system:
+- Plan-locked screen, header, tab bar, stat tiles, listing cards, client bookings, the booking calendar (booked days are outlined in hazard orange), reservations ledger, booking links, conditions, and settings all rebuilt. The three dialogs (new listing, edit offer, reserve gear) now share one dialog shell and one field component instead of ~850 lines of repeated markup, and the pickup/drop-off fields (duplicated in two dialogs) are one `RouteFields` component.
+- **Copy:** removed ALL-CAPS labels, the ✓/○ symbols, exclamation marks and jargon ("Double-Pipeline Integration model", "Clear Received E-Payment", "Lock logs"). "Clear Received E-Payment" implied Packer Tools handles payment; it now reads "Mark payment received". Toasts are plain ("Listing created.", "Reservation cancelled. The dates are free again."). An invented fallback email (`no-email@unbooked.com`) is now "No email given".
+- **Booking links** now use the app's real address form (`/#/gear/:id?book=true`), which also jumps straight to the booking form (see v6.28.0).
+- No behaviour changes: all listing, booking, reservation and condition logic is untouched.
+- This completes the marketplace brand work: Marketplace (v6.28.0), seller storefronts (v6.30.0), My Listings (this release). `MarketplaceView.tsx` was already on-brand.
 
 ### 🎨 Release: v6.30.0 (Marketplace: On-Brand Redesign, Pass 2 — Seller Storefronts)
 *Released on: November 29, 2026*
