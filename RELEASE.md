@@ -1,6 +1,6 @@
 # 🚀 Release Information & Production Build Guide
 
-## Current Application Version: `v6.29.0`
+## Current Application Version: `v6.30.0`
 **Status:** Stable Production Release  
 **Environment:** GCP Cloud Run Container (Vite Node Proxy)  
 **Database/Backend:** Google Firestore + Firebase Authentication
@@ -14,6 +14,16 @@ This document provides complete instructions on how to build, run, and tag this 
 Below is the consolidated history of Packer Tools, tracing all production rollouts back to the original container deployment.
 
 ---
+
+### 🎨 Release: v6.30.0 (Marketplace: On-Brand Redesign, Pass 2 — Seller Storefronts)
+*Released on: November 29, 2026*
+`ShopPage.tsx` (the public seller storefront at `/shop/:uid`) rebuilt on the same `.mk-*` brand system as the rest of the marketplace, and a few real defects fixed on the way:
+- **Removed the "Verified Store" badge.** Every seller got it; nothing checked anything. Per the copy standard, nothing is claimed that isn't built.
+- **Listing links work.** "View Details" went to `/marketplace/view/:id`, a route that doesn't exist; cards now open `/marketplace/:id`.
+- **WhatsApp message is readable.** The prefilled text had a double-encoded `%2520`; now built with `encodeURIComponent`.
+- Dropped invented fallbacks: "Elite Gear Hub" as a shop name, "Direct checkout available", and "Member since 2026" when no date exists. Missing contact details say "Not provided" instead of an empty `mailto:`, and the contact dialog says so when a seller added none.
+- Listings use the same card as the marketplace grid, with a Rent/Buy filter in the same control; the contact dialog uses the shared `.mk-modal__*` dialog.
+- Remaining: `ListingsModule.tsx` (the "my listings" console) is still on generic styling — the last marketplace pass.
 
 ### 🔐 Release: v6.29.0 (Sign In and Register With Email)
 *Released on: November 29, 2026*
