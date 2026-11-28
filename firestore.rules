@@ -18,6 +18,8 @@ service cloud.firestore {
       return signedIn();
     }
 
+    function verifiedEmail() { return request.auth.token.email_verified == true; }
+
     function isOwner(userId) {
       return signedIn() && request.auth.uid == userId;
     }
@@ -75,7 +77,7 @@ service cloud.firestore {
         isAdmin() ||
         isOwner(inv.ownerId) ||
         (grant in ['reader', 'editor', 'auditor']) ||
-        (signedIn() && request.auth.token.email in inv.get('collaboratorEmails', [])) ||
+        (signedIn() && verifiedEmail() && request.auth.token.email in inv.get('collaboratorEmails', [])) ||
         isOrgMemberOfAny(inv.get('visibility', {}).get('orgIds', [])) ||
         // The seeded demo account's data (orgs, gearLibrary) is already effectively world-readable by
         // this ruleset elsewhere — matching that here is what lets a brand-new sign-in read (then
@@ -93,7 +95,7 @@ service cloud.firestore {
       return isAdmin() ||
         isOwner(inv.ownerId) ||
         isOrgMemberOfAny(inv.get('visibility', {}).get('orgIds', [])) ||
-        (signedIn() && inv.get('collaborators', []).hasAny([{ 'email': request.auth.token.email, 'role': 'editor' }])) ||
+        (signedIn() && verifiedEmail() && inv.get('collaborators', []).hasAny([{ 'email': request.auth.token.email, 'role': 'editor' }])) ||
         inventoryGrant(inventoryId) == 'editor';
     }
 
@@ -596,9 +598,9 @@ service cloud.firestore {
 
     // 20. Organization Invites
     match /invitations/{inviteId} {
-      allow read: if isSignedIn() && (resource == null || resource.data.email == request.auth.token.email || isOwner(resource.data.invitedBy) || isAdmin());
+      allow read: if isSignedIn() && (resource == null || (verifiedEmail() && resource.data.email == request.auth.token.email) || isOwner(resource.data.invitedBy) || isAdmin());
       allow create: if isSignedIn();
-      allow update: if isSignedIn() && (resource.data.email == request.auth.token.email || isOwner(resource.data.invitedBy) || isAdmin());
+      allow update: if isSignedIn() && ((verifiedEmail() && resource.data.email == request.auth.token.email) || isOwner(resource.data.invitedBy) || isAdmin());
       allow delete: if isSignedIn() && (isOwner(resource.data.invitedBy) || isAdmin());
     }
 
@@ -675,7 +677,7 @@ service cloud.firestore {
 
     // 27. Marketplace Bookings / Rentals
     match /gearBookings/{bookingId} {
-      allow read: if isSignedIn() && (resource == null || isOwner(resource.data.ownerId) || resource.data.clientEmail == request.auth.token.email || isAdmin());
+      allow read: if isSignedIn() && (resource == null || isOwner(resource.data.ownerId) || (verifiedEmail() && resource.data.clientEmail == request.auth.token.email) || isAdmin());
       allow create: if isValidGearBooking(incoming());
       allow update: if isSignedIn() && (isOwner(resource.data.ownerId) || isAdmin());
       allow delete: if isSignedIn() && (isOwner(resource.data.ownerId) || isAdmin());
@@ -693,7 +695,7 @@ service cloud.firestore {
     // The signed-in user may only read the one doc matching their own email (its doc id);
     // only the admin creates or removes invitations.
     match /betaInvitations/{email} {
-      allow read: if isSignedIn() && (email == request.auth.token.email.lower() || isAdmin());
+      allow read: if isSignedIn() && ((verifiedEmail() && email == request.auth.token.email.lower()) || isAdmin());
       allow write: if isAdmin();
     }
 

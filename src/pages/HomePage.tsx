@@ -73,7 +73,7 @@ function HomeContent({ user, adminSettings, setLandingView }: Pick<HomePageProps
               <div className="pl-hero__actions">
                 {signedIn
                   ? <a className="pl-btn pl-btn--primary" href="#/dashboard">Open your workspace</a>
-                  : <button type="button" className="pl-btn pl-btn--primary" onClick={startWithGoogle}>Start free with Google</button>}
+                  : <button type="button" className="pl-btn pl-btn--primary" onClick={startWithGoogle}>Start free</button>}
                 <a className="pl-btn pl-btn--ghost" href="#how" onClick={e => jumpToSection(e, 'how')}>See how a job runs</a>
               </div>
               {facts.length > 0 && (

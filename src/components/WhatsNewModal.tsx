@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Sparkles, Cpu, Layers, Zap, CheckCircle2, CloudOff, Database, Smartphone, QrCode, Terminal, HelpCircle, UserCog, ArrowRightLeft, ShoppingBag } from 'lucide-react';
+import { X, Sparkles, Cpu, Layers, Zap, CheckCircle2, CloudOff, Database, Smartphone, QrCode, Terminal, HelpCircle, UserCog, ArrowRightLeft, ShoppingBag, LogIn } from 'lucide-react';
 import { APP_VERSION } from '../version';
 
 interface WhatsNewModalProps {
@@ -25,8 +25,29 @@ export default function WhatsNewModal({ isOpen, onClose }: WhatsNewModalProps) {
 
   const releases = [
     {
-      version: 'v6.28.0',
+      version: 'v6.29.0',
       tag: 'Latest',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'Sign In With Email',
+      date: 'November 2026',
+      icon: LogIn,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'Create an account or sign in with your email',
+          desc: "You no longer need a Google account. Sign in or register with an email and password, and reset your password if you forget it. Google sign-in still works.",
+          badge: 'New'
+        },
+        {
+          title: 'Invitations and shared items need a verified email',
+          desc: "Since anyone can now type any email when registering, invitations, bookings and shared inventories sent to an address only unlock once that address is verified. We email a link when you sign up.",
+          badge: 'Security'
+        },
+      ],
+    },
+    {
+      version: 'v6.28.0',
+      tag: 'Stable',
       tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
       title: 'Marketplace, On Brand',
       date: 'September 2026',

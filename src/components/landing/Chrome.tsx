@@ -1,5 +1,5 @@
 import React from 'react';
-import { signInWithGoogle } from '../../firebase';
+import { openSignIn } from '../auth/openSignIn';
 import PackerLogo from '../PackerLogo';
 import { APP_VERSION } from '../../version';
 
@@ -17,7 +17,7 @@ export function jumpToSection(e: React.MouseEvent<HTMLAnchorElement>, id: string
 }
 
 export function startWithGoogle() {
-  signInWithGoogle().catch(() => undefined); // errors surface in the app's own auth handling
+  openSignIn('register');
 }
 
 const NAV: [string, string][] = [

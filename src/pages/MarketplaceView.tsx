@@ -4,11 +4,8 @@ import { doc, getDoc, collection, getDocs, updateDoc, addDoc } from 'firebase/fi
 import { 
   onAuthStateChanged, 
   User as FirebaseUser,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  updateProfile
 } from 'firebase/auth';
-import { db, auth } from '../firebase';
+import { db, auth, signInWithEmail, registerWithEmail, authErrorMessage } from '../firebase';
 import { PackingList, PackingItem, Contact, AdminSettings, UserProfile } from '../types';
 import { 
   Package, 
@@ -358,22 +355,18 @@ export default function MarketplaceView() {
     setAuthFormLoading(true);
     try {
       if (authTab === 'signin') {
-        await signInWithEmailAndPassword(auth, authEmail, authPassword);
-        toast.success('Signed in successfully! Active listing loaded.');
+        await signInWithEmail(authEmail, authPassword);
+        toast.success('Signed in.');
       } else {
-        const cred = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
+        const cred = await registerWithEmail(authEmail, authPassword, authDisplayName);
         if (cred.user) {
-          await updateProfile(cred.user, {
-            displayName: authDisplayName || authEmail.split('@')[0]
-          });
-          // Reload currentUser trigger
           setCurrentUser({ ...cred.user, displayName: authDisplayName } as FirebaseUser);
         }
-        toast.success('Account registered successfully! Checkout active.');
+        toast.success('Account created. Check your inbox to verify your email.');
       }
     } catch (err: any) {
       console.error(err);
-      toast.error(err.message || 'Authentication failed. Please verify credentials.');
+      toast.error(authErrorMessage(err));
     } finally {
       setAuthFormLoading(false);
     }

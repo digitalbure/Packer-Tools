@@ -1,8 +1,9 @@
+import { openSignIn } from './auth/openSignIn';
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LogIn, LogOut, LayoutDashboard, Settings, Package, User, Menu, X, Zap, HelpCircle, Server, Home, Truck, ShieldCheck, Briefcase, Search, Layout, CreditCard, Info, Smartphone } from 'lucide-react';
 import PackerLogo from './PackerLogo';
-import { signInWithGoogle, logout } from '../firebase';
+import { logout } from '../firebase';
 import { UserProfile, AdminSettings } from '../types';
 import { isFeatureEnabled } from '../lib/featureUtils';
 import { useAuth } from '../providers/AuthProvider';
@@ -172,7 +173,7 @@ export default function Navbar({
                 <span>Help</span>
               </Link>
               <button
-                onClick={signInWithGoogle}
+                onClick={() => openSignIn()}
                 className="flex items-center gap-2 bg-primary text-white px-6 py-2.5 rounded-full hover:bg-primary/90 transition shadow-lg font-bold uppercase text-xs tracking-widest"
               >
                 <LogIn size={18} />
@@ -398,13 +399,13 @@ export default function Navbar({
                 </Link>
                 <button
                   onClick={() => {
-                    signInWithGoogle();
+                    openSignIn();
                     setIsMenuOpen(false);
                   }}
                   className="w-full flex items-center justify-center gap-3 bg-primary text-white py-4 rounded-2xl font-bold uppercase text-sm tracking-widest shadow-lg"
                 >
                   <LogIn size={20} />
-                  <span>Sign In with Google</span>
+                  <span>Sign in</span>
                 </button>
               </>
             )}

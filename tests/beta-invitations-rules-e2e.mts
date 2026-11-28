@@ -2,7 +2,7 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } from "firebase/auth";
 import { getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc } from "firebase/firestore";
-import { dbAdmin } from "../server/firebaseAdmin";
+import { admin, dbAdmin } from "../server/firebaseAdmin";
 
 let pass = 0, failed = 0;
 const check = (name: string, cond: boolean) => { cond ? pass++ : failed++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}`); };
@@ -23,7 +23,9 @@ await dbAdmin.collection("betaInvitations").doc("invited@pp.dev").set({ email: "
 
 // createUserWithEmailAndPassword signs in as the newly created user, so currentUser is
 // "other" at this point — switch back to "invited" for the first check.
+await admin.auth().updateUser(invited.user.uid, { emailVerified: true });
 await auth.updateCurrentUser(invited.user);
+await auth.currentUser!.getIdToken(true);
 check("a signed-in user can read their own invite doc", (await getDoc(doc(fs, "betaInvitations", "invited@pp.dev"))).exists());
 
 await auth.updateCurrentUser(other.user);

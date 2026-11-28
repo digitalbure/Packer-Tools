@@ -1,5 +1,15 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  updateProfile,
+} from 'firebase/auth';
 import { 
   getFirestore, 
   doc, 
@@ -142,6 +152,40 @@ export const signInWithGoogle = async (requestChatScopes: boolean | any = false)
     isSigningIn = false;
   }
 };
+
+const AUTH_ERRORS: Record<string, string> = {
+  'auth/email-already-in-use': 'An account with this email already exists. Sign in instead, or use Google if you signed up with Google.',
+  'auth/invalid-email': 'Enter a valid email address.',
+  'auth/invalid-credential': 'That email and password do not match. Check them and try again.',
+  'auth/wrong-password': 'That email and password do not match. Check them and try again.',
+  'auth/user-not-found': 'That email and password do not match. Check them and try again.',
+  'auth/weak-password': 'Use a password of at least 8 characters.',
+  'auth/too-many-requests': 'Too many attempts. Wait a few minutes and try again, or reset your password.',
+  'auth/operation-not-allowed': 'Email sign-in is not switched on yet. Use Google for now.',
+  'auth/network-request-failed': 'Could not reach the server. Check your connection and try again.',
+  'auth/account-exists-with-different-credential': 'This email is already registered with Google. Use Continue with Google.',
+};
+
+export const authErrorMessage = (error: any): string =>
+  AUTH_ERRORS[error?.code] || 'Something went wrong signing you in. Try again.';
+
+export const signInWithEmail = async (email: string, password: string) =>
+  signInWithEmailAndPassword(auth, email.trim(), password);
+
+export const registerWithEmail = async (email: string, password: string, displayName: string) => {
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  const name = displayName.trim() || email.trim().split('@')[0];
+  await updateProfile(cred.user, { displayName: name });
+  await sendEmailVerification(cred.user).catch((e) => console.warn('Verification email not sent:', e));
+  return cred;
+};
+
+export const resendVerification = async () => {
+  if (!auth.currentUser) throw new Error('Not signed in');
+  await sendEmailVerification(auth.currentUser);
+};
+
+export const sendPasswordReset = (email: string) => sendPasswordResetEmail(auth, email.trim());
 
 export const logout = () => {
   localStorage.removeItem('packer_demo_bypass');

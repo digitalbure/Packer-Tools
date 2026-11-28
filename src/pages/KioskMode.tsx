@@ -1,3 +1,4 @@
+import { openSignIn } from '../components/auth/openSignIn';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -40,7 +41,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import SignatureCanvas from 'react-signature-canvas';
 import { QRCodeCanvas } from 'qrcode.react';
 import { collection, query, where, getDocs, getDoc, addDoc, deleteDoc, serverTimestamp, doc, updateDoc, onSnapshot, limit, arrayUnion } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType, signInWithGoogle } from '../firebase';
+import { db, handleFirestoreError, OperationType } from '../firebase';
 import { authenticatedFetch } from '../lib/api';
 import { kioskApi, KioskApiError, remember as kioskRemember, hasToken as kioskHasToken } from '../lib/kioskApi';
 import { findItem, checkOutItem, checkInItem, parseScannedValue, ItemConflictError, type ItemSource } from '../lib/kioskOps';
@@ -2756,13 +2757,7 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
             </div>
 
             <button
-              onClick={async () => {
-                try {
-                  await signInWithGoogle();
-                } catch (e) {
-                  toast.error("Google Authentication authentication failed.");
-                }
-              }}
+              onClick={() => openSignIn()}
               className="w-full py-4 bg-[#F27D26] hover:bg-[#F27D15] text-white rounded-2xl text-xs font-black uppercase tracking-widest transition shadow-lg shadow-[#F27D26]/20 flex items-center justify-center gap-2 cursor-pointer border-none"
             >
               <User size={16} />

@@ -1,3 +1,4 @@
+import { openSignIn } from '../components/auth/openSignIn';
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -8,7 +9,7 @@ const triggerHaptic = () => {
 };
 import { UserProfile, AdminSettings } from '../types';
 import { useAuth } from '../providers/AuthProvider';
-import { db, handleFirestoreError, OperationType, signInWithGoogle } from '../firebase';
+import { db, handleFirestoreError, OperationType } from '../firebase';
 import { collection, query, where, onSnapshot, doc, updateDoc, addDoc, getDocs } from 'firebase/firestore';
 import PackerLogo from '../components/PackerLogo';
 import { computeDeposit } from '../booking/depositPolicy';
@@ -2179,19 +2180,12 @@ export default function Marketplace({ user, adminSettings }: MarketplaceProps = 
                       </div>
                       <button
                         type="button"
-                        onClick={async () => {
-                          try {
-                            await signInWithGoogle();
-                            setIsListGearModalOpen(false);
-                          } catch (e) {
-                            console.error(e);
-                          }
-                        }}
+                        onClick={() => { setIsListGearModalOpen(false); openSignIn(); }}
                         className="mk__btn mk__btn--primary"
                         style={{ margin: '0 auto' }}
                       >
                         <Globe size={14} />
-                        <span>Sign in with Google</span>
+                        <span>Sign in</span>
                       </button>
                     </div>
                   )}

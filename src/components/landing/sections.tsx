@@ -335,7 +335,7 @@ export function FinalCta({ signedIn }: { signedIn: boolean }) {
         <h2 id="final-h" className="pl-display pl-h1" style={{ maxWidth: '12ch' }}>Pack the next job with nothing left to chance.</h2>
         {signedIn
           ? <a className="pl-btn pl-btn--primary" href="#/dashboard">Open your workspace</a>
-          : <button type="button" className="pl-btn pl-btn--primary" onClick={startWithGoogle}>Start free with Google</button>}
+          : <button type="button" className="pl-btn pl-btn--primary" onClick={startWithGoogle}>Start free</button>}
       </div>
     </section>
   );

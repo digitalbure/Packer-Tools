@@ -1,6 +1,6 @@
 # 🚀 Release Information & Production Build Guide
 
-## Current Application Version: `v6.28.0`
+## Current Application Version: `v6.29.0`
 **Status:** Stable Production Release  
 **Environment:** GCP Cloud Run Container (Vite Node Proxy)  
 **Database/Backend:** Google Firestore + Firebase Authentication
@@ -14,6 +14,14 @@ This document provides complete instructions on how to build, run, and tag this 
 Below is the consolidated history of Packer Tools, tracing all production rollouts back to the original container deployment.
 
 ---
+
+### 🔐 Release: v6.29.0 (Sign In and Register With Email)
+*Released on: November 29, 2026*
+Sign-in was Google-only everywhere (the only email/password code was a small guest form on the listing page). Now:
+- **One sign-in dialog** (`src/components/auth/SignInModal.tsx`) with Continue with Google, or email + password: sign in, create account, and "Forgot password". Every Sign in / Start free button (navbar, landing, pricing, kiosk, marketplace, auth gate) opens it. New accounts get a verification email; people can use the app straight away, and a small banner offers to resend the link until they verify. The Google Chat connection in Organizations still uses Google directly (it needs Google's chat permissions).
+- **Security fix that has to ship with this:** several things granted access by matching the signed-in email with no check that the address was verified — beta invitations (Enterprise trial), organization invitations, bookings made under an email, and inventories shared by email. That was safe while only Google accounts existed (Google emails are always verified), but with email sign-up anyone could register someone else's address and inherit those. Beta/guest invites in `AuthProvider.tsx` and the matching Firestore rules (`betaInvitations`, `invitations`, `gearBookings`, inventory collaborators) now require a verified email.
+- Friendly error messages for the common failures (wrong password, existing account, weak password, too many attempts).
+- Added `tests/email-verified-rules-e2e.mts` (8 checks: an unverified address is denied all four, the same account is allowed once verified). The existing beta-invitation and inventory rules tests now verify their test users first. `npm run test:rules`: 67 checks across 10 files.
 
 ### 🎨 Release: v6.28.0 (Marketplace: On-Brand Redesign, Pass 1 — Marketplace.tsx)
 *Released on: September 29, 2026*
