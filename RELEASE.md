@@ -1,6 +1,6 @@
 # 🚀 Release Information & Production Build Guide
 
-## Current Application Version: `v6.32.0`
+## Current Application Version: `v6.33.0`
 **Status:** Stable Production Release  
 **Environment:** GCP Cloud Run Container (Vite Node Proxy)  
 **Database/Backend:** Google Firestore + Firebase Authentication
@@ -14,6 +14,13 @@ This document provides complete instructions on how to build, run, and tag this 
 Below is the consolidated history of Packer Tools, tracing all production rollouts back to the original container deployment.
 
 ---
+
+### 👤 Release: v6.33.0 (Admin: Real Accounts for Manually Added Users, and Linking Old Ones)
+*Released on: November 29, 2026*
+- **"Add User Manually" now creates a real account.** It used to write a profile with a random `man-…` id and no login, so the person couldn't sign in, and when they later signed up they got a separate profile that didn't carry the role or plan the admin set. It now (server-side, `server/routes/adminUsers.ts`) creates a Firebase Auth account for the email, creates the profile under the real uid with the chosen role, plan, beta flag and organization, and **emails a one-time set-password link** (also verifies the email). No password is ever typed, shown or shared. If email isn't configured the admin is shown the link to pass on; "Forgot password" on the sign-in page also works for that address. Signing in with Google instead keeps the same account.
+- **Link manual users.** New button on the Users tab previews, then links old `man-…` profiles: when the same email has a **verified** account, the role, plan, beta flag and organization move onto the real profile (merged if it already exists, created if not) and the manual profile is removed. Emails with no account yet, or with an unverified one, are listed and left alone, so an unverified sign-up can't inherit an admin-assigned role.
+- Only a super admin can create another super admin or owner; every create and link is written to `adminAuditLogs`; creation is rate-limited.
+- `tests/admin-users.mts` (22 checks, Auth + Firestore emulators) is in `npm test`. Not exercised here: the admin screens themselves (they need a signed-in super admin) and real email delivery.
 
 ### 🎬 Release: v6.32.0 (A 3D Scroll Journey at /journey)
 *Released on: November 29, 2026*

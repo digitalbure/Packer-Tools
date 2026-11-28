@@ -1359,41 +1359,48 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
     }
   };
 
+  const [createdUserResult, setCreatedUserResult] = useState<{ email: string; link?: string; error?: string } | null>(null);
+  const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkRows, setLinkRows] = useState<{ orphanUid: string; email: string; displayName: string; status: 'ready' | 'no_account' | 'unverified'; merge?: boolean }[] | null>(null);
+
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUserDisplayName.trim() || !newUserEmail.trim()) {
       toast.error("Name and Email are required fields.");
       return;
     }
-    
+
     setIsAddingUser(true);
-    const toastId = toast.loading("Adding manual user document...");
+    const toastId = toast.loading("Creating account...");
     try {
-      const generatedUid = 'man-' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-      const userRef = doc(db, 'users', generatedUid);
-      
-      const newProfile: any = {
-        uid: generatedUid,
-        displayName: newUserDisplayName.trim(),
-        email: newUserEmail.trim().toLowerCase(),
-        photoURL: `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(newUserDisplayName.trim())}`,
-        role: newUserRole,
-        plan: newUserPlan,
-        isSuperAdmin: newUserIsSuperAdmin,
-        isBetaTester: newUserIsBetaTester,
-        createdAt: new Date().toISOString()
-      };
-      
-      if (newUserOrgId) newProfile.orgId = newUserOrgId;
-      if (newUserDeptId) newProfile.deptId = newUserDeptId;
-      if (newUserTeamId) newProfile.teamId = newUserTeamId;
-      
-      await setDoc(userRef, newProfile);
-      
-      toast.success("User manually added successfully!", { id: toastId });
+      const res = await authenticatedFetch('/api/admin/users/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          displayName: newUserDisplayName.trim(),
+          email: newUserEmail.trim(),
+          role: newUserRole,
+          plan: newUserPlan,
+          isSuperAdmin: newUserIsSuperAdmin,
+          isBetaTester: newUserIsBetaTester,
+          orgId: newUserOrgId,
+          deptId: newUserDeptId,
+          teamId: newUserTeamId,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not create the account.');
+
+      const email = newUserEmail.trim().toLowerCase();
+      if (data.emailSent) {
+        toast.success(`Account created. A set-password link was emailed to ${email}.`, { id: toastId });
+      } else {
+        toast.success('Account created. The email could not be sent, so copy the link below.', { id: toastId });
+        setCreatedUserResult({ email, link: data.link, error: data.emailError });
+      }
       setIsAddUserModalOpen(false);
-      
-      // Reset fields
+
       setNewUserDisplayName('');
       setNewUserEmail('');
       setNewUserRole('viewer');
@@ -1404,10 +1411,35 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
       setNewUserIsSuperAdmin(false);
       setNewUserIsBetaTester(false);
     } catch (error: any) {
-      console.error("Error manually adding user:", error);
-      toast.error(`Failed to add user: ${error.message || error}`, { id: toastId });
+      console.error("Error creating user:", error);
+      toast.error(error.message || 'Could not create the account.', { id: toastId });
     } finally {
       setIsAddingUser(false);
+    }
+  };
+
+  const runLinkOrphans = async (apply: boolean) => {
+    setLinkBusy(true);
+    try {
+      const res = await authenticatedFetch('/api/admin/users/link-orphans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apply }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not check manual users.');
+      if (apply) {
+        toast.success(`Linked ${data.linked?.length || 0} manual user(s).`);
+        setIsLinkModalOpen(false);
+        setLinkRows(null);
+      } else {
+        setLinkRows(data.rows || []);
+        setIsLinkModalOpen(true);
+      }
+    } catch (error: any) {
+      toast.error(error.message || 'Could not check manual users.');
+    } finally {
+      setLinkBusy(false);
     }
   };
 
@@ -5138,6 +5170,14 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
               <UserPlus size={20} />
               <span>Add User Manually</span>
             </button>
+            <button
+              type="button"
+              onClick={() => runLinkOrphans(false)}
+              disabled={linkBusy}
+              className="flex items-center justify-center gap-2 px-6 py-3 bg-white text-neutral-800 border border-neutral-200 rounded-xl font-bold hover:bg-neutral-50 transition text-sm whitespace-nowrap disabled:opacity-50"
+            >
+              <span>{linkBusy ? 'Checking...' : 'Link manual users'}</span>
+            </button>
           </div>
           
           {/* Table View (Desktop) */}
@@ -6694,7 +6734,7 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
                   </div>
                   <div>
                     <h3 className="text-base font-black uppercase tracking-tight">Add User Manually</h3>
-                    <p className="text-[10px] text-neutral-400 font-bold uppercase tracking-wider">Create a new local corporate profile instantly</p>
+                    <p className="text-[10px] text-neutral-400 font-bold uppercase tracking-wider">Creates a real account and emails a link to set a password</p>
                   </div>
                 </div>
                 <button 
@@ -6871,12 +6911,12 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
                     {isAddingUser ? (
                       <>
                         <Loader2 className="animate-spin animate-spin-slow" size={14} />
-                        <span>Creating Profile...</span>
+                        <span>Creating account...</span>
                       </>
                     ) : (
                       <>
                         <UserPlus size={14} />
-                        <span>Add User Profile</span>
+                        <span>Create account and send link</span>
                       </>
                     )}
                   </button>
@@ -6886,6 +6926,52 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
           </div>
         )}
       </AnimatePresence>
+
+      {createdUserResult && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-neutral-950/60">
+          <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl p-6 space-y-4 text-left">
+            <h3 className="text-base font-black uppercase tracking-tight">Send this link to {createdUserResult.email}</h3>
+            <p className="text-xs text-neutral-500">The account is created, but the email was not sent{createdUserResult.error ? ` (${createdUserResult.error})` : ''}. Copy this one-time link and send it to the person yourself. It expires after a short time; they can also use Forgot password on the sign-in page.</p>
+            <textarea readOnly value={createdUserResult.link || ''} rows={4} onClick={(e) => (e.target as HTMLTextAreaElement).select()} className="w-full p-3 bg-neutral-50 border border-neutral-200 rounded-xl text-[11px] font-mono break-all" />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => { navigator.clipboard.writeText(createdUserResult.link || ''); toast.success('Link copied.'); }} className="px-5 py-2.5 bg-neutral-900 text-white rounded-xl font-bold text-xs">Copy link</button>
+              <button type="button" onClick={() => setCreatedUserResult(null)} className="px-5 py-2.5 bg-neutral-100 text-neutral-700 rounded-xl font-bold text-xs">Done</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isLinkModalOpen && linkRows && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-neutral-950/60">
+          <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl p-6 space-y-4 text-left max-h-[85vh] overflow-y-auto">
+            <h3 className="text-base font-black uppercase tracking-tight">Link manual users</h3>
+            <p className="text-xs text-neutral-500">Profiles added before accounts were created have no login. When the person already has a verified account with the same email, their role, plan, beta flag and organization are moved onto it and the manual profile is removed.</p>
+            {linkRows.length === 0 ? (
+              <p className="text-sm text-neutral-500 py-6 text-center">No manually added profiles to link.</p>
+            ) : (
+              <ul className="divide-y divide-neutral-100 border border-neutral-100 rounded-2xl">
+                {linkRows.map(r => (
+                  <li key={r.orphanUid} className="p-3 flex items-center justify-between gap-3 text-sm">
+                    <div className="min-w-0">
+                      <div className="font-bold truncate">{r.displayName || r.email}</div>
+                      <div className="text-xs text-neutral-500 truncate">{r.email}</div>
+                    </div>
+                    <span className={`text-[11px] font-bold shrink-0 ${r.status === 'ready' ? 'text-emerald-700' : 'text-neutral-500'}`}>
+                      {r.status === 'ready' ? (r.merge ? 'Ready: merge into existing profile' : 'Ready') : r.status === 'unverified' ? 'Account exists, email not verified yet' : 'No account yet. Create one with Add User Manually.'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => { setIsLinkModalOpen(false); setLinkRows(null); }} className="px-5 py-2.5 bg-neutral-100 text-neutral-700 rounded-xl font-bold text-xs">Close</button>
+              <button type="button" disabled={linkBusy || !linkRows.some(r => r.status === 'ready')} onClick={() => runLinkOrphans(true)} className="px-5 py-2.5 bg-neutral-900 text-white rounded-xl font-bold text-xs disabled:opacity-40">
+                {linkBusy ? 'Linking...' : `Link ${linkRows.filter(r => r.status === 'ready').length} user(s)`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {activeTab === 'categories' && (
         <div className="space-y-8 font-sans">
