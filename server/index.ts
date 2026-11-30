@@ -13,6 +13,7 @@ import mcpRouter from "./routes/mcp";
 import shareRouter from "./routes/share";
 import kioskRouter from "./routes/kiosk";
 import transfersRouter from "./routes/transfers";
+import frilensaRouter, { frilensaWebhook } from "./routes/frilensa";
 import adminUsersRouter from "./routes/adminUsers";
 import invitesRouter from "./routes/invites";
 import { securityHeaders, rateLimit } from "./middleware/security";
@@ -30,6 +31,9 @@ async function startServer() {
 
   // Global Middlewares
 
+  // Frilensa's signed deliveries need the raw body to check the signature, so they come before the JSON parser.
+  app.post("/api/frilensa/webhook/:id", rateLimit("frilensa-webhook", 300, 60 * 1000, (req) => req.ip || "unknown"), express.raw({ type: "*/*", limit: "1mb" }), frilensaWebhook);
+
   // Parse remaining JSON requests
   app.use(express.json({ limit: "15mb" }));
   app.use(express.urlencoded({ limit: "1mb", extended: true }));
@@ -45,6 +49,7 @@ async function startServer() {
   app.use(shareRouter);
   app.use(kioskRouter);
   app.use(transfersRouter);
+  app.use(frilensaRouter);
   app.use(adminUsersRouter);
   app.use(invitesRouter);
 

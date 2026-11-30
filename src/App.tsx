@@ -9,6 +9,7 @@ import { AuthProvider, getDefaultAdminSettings } from './providers/AuthProvider'
 import { PlanProvider } from './providers/PlanProvider';
 import { AppLayout } from './layout/AppLayout';
 import { AnimatedRoutes } from './app/routes';
+import FrilensaGearWatcher from './components/FrilensaGearWatcher';
 
 export { getDefaultAdminSettings };
 
@@ -30,6 +31,7 @@ export default function App() {
         <Toaster position="bottom-right" richColors />
         <SignInModalHost />
         <VerifyEmailBanner />
+        <FrilensaGearWatcher />
         <ThemeProvider>
           <AuthProvider>
             <PlanProvider>

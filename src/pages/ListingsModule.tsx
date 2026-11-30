@@ -29,6 +29,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { quoteInFrilensa, frilensaStageLabel } from '../lib/frilensa';
 import { isFeatureEnabled } from '../lib/featureUtils';
 import '../booking/booking.css';
 import '../marketplace/brand.css';
@@ -133,6 +134,20 @@ export default function ListingsModule({ user, adminSettings }: ListingsModulePr
 
   // Gear Bookings and Reservation State
   const [gearBookings, setGearBookings] = useState<any[]>([]);
+  const [quotingBookingId, setQuotingBookingId] = useState<string | null>(null);
+  // A draft quote in Frilensa (invoicing) for a booking; see Profile → Frilensa.
+  const handleQuoteInFrilensa = async (bookingId: string) => {
+    setQuotingBookingId(bookingId);
+    try {
+      const quote = await quoteInFrilensa(bookingId);
+      toast.success(`Draft quote ${quote.number} created in Frilensa. Check it and send it from Frilensa.`, quote.appUrl ? { action: { label: 'Review and send', onClick: () => window.open(quote.appUrl, '_blank', 'noopener,noreferrer') } } : undefined);
+    } catch (err: any) {
+      const notConnected = /connect frilensa/i.test(err.message || '');
+      toast.error(err.message, notConnected ? { action: { label: 'Connect', onClick: () => navigate('/profile?tab=frilensa') } } : undefined);
+    } finally {
+      setQuotingBookingId(null);
+    }
+  };
   const [userGear, setUserGear] = useState<any[]>([]);
   const [customConditions, setCustomConditions] = useState<string[]>([]);
   const [newCondition, setNewCondition] = useState("");
@@ -1096,6 +1111,33 @@ export default function ListingsModule({ user, adminSettings }: ListingsModulePr
                             </div>
 
                             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '.5rem' }}>
+                              {booking.frilensa?.stage && (
+                                <span className="mk__tag" title="Where this rental is in Frilensa" style={{ fontSize: '.6875rem' }}>
+                                  {frilensaStageLabel(booking.frilensa.stage)}
+                                </span>
+                              )}
+                              {booking.frilensaQuote?.number ? (
+                                <>
+                                  <span className="mk__tag" title="Quote in Frilensa" style={{ fontSize: '.6875rem' }}>
+                                    Quote {booking.frilensaQuote.number} in Frilensa
+                                  </span>
+                                  {booking.frilensaQuote.appUrl && (
+                                    <a href={booking.frilensaQuote.appUrl} target="_blank" rel="noopener noreferrer" className="mk__btn" style={btnSm}>
+                                      Review and send in Frilensa
+                                    </a>
+                                  )}
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={quotingBookingId === booking.id}
+                                  onClick={() => handleQuoteInFrilensa(booking.id)}
+                                  className="mk__btn"
+                                  style={btnSm}
+                                >
+                                  {quotingBookingId === booking.id ? 'Creating quote' : 'Quote in Frilensa'}
+                                </button>
+                              )}
                               {booking.paymentStatus !== 'Free' && (
                                 <button type="button" onClick={() => handleToggleDepositPayment(booking)} className="mk__btn" style={btnSm}>
                                   {booking.paymentStatus === 'Deposit Paid' ? 'Mark unpaid' : 'Mark paid'}

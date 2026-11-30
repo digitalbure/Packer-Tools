@@ -25,8 +25,29 @@ export default function WhatsNewModal({ isOpen, onClose }: WhatsNewModalProps) {
 
   const releases = [
     {
-      version: 'v6.36.0',
+      version: 'v6.37.0',
       tag: 'Latest',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'Billing With Frilensa',
+      date: 'November 2026',
+      icon: Mail,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'Quotes and invoices through Frilensa',
+          desc: "Connect Frilensa in Profile. Gear stays in step as you change it, rentals become draft quotes, and you send them from Frilensa.",
+          badge: 'New'
+        },
+        {
+          title: 'Rental status shows in Listings',
+          desc: "Quoted, accepted and paid show on each rental, gear is held once a quote is accepted, and unavailable dates are refused up front.",
+          badge: 'New'
+        }
+      ]
+    },
+    {
+      version: 'v6.36.0',
+      tag: 'Previous',
       tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
       title: 'Invite by Email',
       date: 'November 2026',
