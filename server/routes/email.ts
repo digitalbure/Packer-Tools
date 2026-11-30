@@ -450,7 +450,7 @@ router.post("/api/emails/test-connection", authenticateUser, requireAdmin, async
   const companyName = branding?.companyName || "Packer Tools";
   const logo = emailLogoUrl(branding?.logo);
   const primaryColor = branding?.primaryColor || "#FF5500";
-  const fromAddress = `"${companyName} Admin" <no-reply@packer.tools>`;
+  const fromAddress = safeFrom(`${companyName} Team`, "no-reply@packer.tools");
   const subject = `🧪 [Diagnostic] Email Connection Test - ${new Date().toLocaleTimeString()}`;
 
   const row = (k: string, v: string) => `<tr><td style="padding:3px 12px 3px 0; color:#6b7378; white-space:nowrap;">${k}</td><td style="padding:3px 0; color:#14181b;">${v}</td></tr>`;
@@ -500,11 +500,11 @@ router.post("/api/emails/send", authenticateUser, async (req, res) => {
   const primaryColor = branding?.primaryColor || "#FF5500";
   const contactEmail = branding?.contactEmail || "hi@packer.tools";
 
-  let fromAddress = safeFrom(companyName, "no-reply@packer.tools");
+  let fromAddress = safeFrom(`${companyName} Team`, "no-reply@packer.tools");
   if (fromType === "hi") {
-    fromAddress = safeFrom(companyName, "hi@packer.tools");
+    fromAddress = safeFrom(`${companyName} Team`, "hi@packer.tools");
   } else if (fromType === "team") {
-    fromAddress = safeFrom(companyName, "team@packer.tools");
+    fromAddress = safeFrom(`${companyName} Team`, "team@packer.tools");
   }
 
   const footerLinksArr = branding?.footerLinks || [];
@@ -732,7 +732,7 @@ router.post("/api/emails/auto/trigger", authenticateUser, async (req, res) => {
       to,
       `[${companyName}] 🚨 Overdue Gear Return Notice`,
       brandedEmail({ label: "Overdue", heading: "Overdue gear return", companyName, bodyHtml: emailParagraph(`Dear ${userName || 'Operator'}, you have ${items.length} overdue item(s).`), cta: { text: "View assigned equipment", href: `${EMAIL_SITE}/gear` } }),
-      safeFrom(companyName, "no-reply@packer.tools"),
+      safeFrom(`${companyName} Team`, "no-reply@packer.tools"),
       companyName
     );
     return res.json({ success: true, trigger: 'overdue_checkouts', result: sendRes });
@@ -746,7 +746,7 @@ router.post("/api/emails/auto/trigger", authenticateUser, async (req, res) => {
       to,
       `[${companyName}] ⚠️ Low Stock Inventory Alert`,
       brandedEmail({ label: "Low stock", heading: "Low stock alert", companyName, bodyHtml: emailParagraph(`${items.length} item(s) are below their minimum quantity.`), cta: { text: "Restock items", href: `${EMAIL_SITE}/inventory` } }),
-      safeFrom(companyName, "no-reply@packer.tools"),
+      safeFrom(`${companyName} Team`, "no-reply@packer.tools"),
       companyName
     );
     return res.json({ success: true, trigger: 'low_stock_inventory', result: sendRes });

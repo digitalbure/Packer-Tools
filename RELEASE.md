@@ -1,6 +1,6 @@
 # 🚀 Release Information & Production Build Guide
 
-## Current Application Version: `v6.36.0`
+## Current Application Version: `v6.36.1`
 **Status:** Stable Production Release  
 **Environment:** GCP Cloud Run Container (Vite Node Proxy)  
 **Database/Backend:** Google Firestore + Firebase Authentication
@@ -12,6 +12,12 @@ This document provides complete instructions on how to build, run, and tag this 
 ## 📦 Complete Stable Release & Version History
 
 Below is the consolidated history of Packer Tools, tracing all production rollouts back to the original container deployment.
+
+---
+
+### ✉️ Release: v6.36.1 (Sender name)
+*Released on: November 30, 2026*
+Emails now come from "Packer Tools Team" instead of "Packer Tools Admin" (the email test) or plain "Packer Tools". Newsletters ("Newsletter") and kiosk receipts ("Kiosk") keep their own sender names. Addresses are unchanged.
 
 ---
 

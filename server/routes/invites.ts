@@ -33,7 +33,7 @@ function layout(heading: string, bodyHtml: string, cta: string, label = "Invitat
 const p = emailParagraph;
 
 async function send(to: string, subject: string, html: string) {
-  const r = await dispatchEmailPayload(to, subject, html, safeFrom("Packer Tools", "no-reply@packer.tools"), "Packer Tools");
+  const r = await dispatchEmailPayload(to, subject, html, safeFrom("Packer Tools Team", "no-reply@packer.tools"), "Packer Tools");
   if (!(r?.success === true) || r?.simulated) {
     throw new InviteError(502, r?.error || r?.notice || "The email could not be sent. Check the email settings.");
   }

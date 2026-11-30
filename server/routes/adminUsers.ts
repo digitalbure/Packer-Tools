@@ -47,7 +47,7 @@ router.post(
 
     const email = String(req.body.email).trim().toLowerCase();
     const name = String(req.body.displayName).trim();
-    const sent = await dispatchEmailPayload(email, "Set your Packer Tools password", passwordLinkEmail(name, link), safeFrom("Packer Tools", "no-reply@packer.tools"), "Packer Tools");
+    const sent = await dispatchEmailPayload(email, "Set your Packer Tools password", passwordLinkEmail(name, link), safeFrom("Packer Tools Team", "no-reply@packer.tools"), "Packer Tools");
     const emailSent = sent?.success === true && !sent?.simulated;
     // If email is not configured, hand the link to the admin (who is allowed to create the account) to pass on.
     res.json({ uid, emailSent, emailError: emailSent ? undefined : (sent?.error || sent?.notice || "The email was not sent."), link: emailSent ? undefined : link });
