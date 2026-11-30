@@ -16,16 +16,20 @@ const throttled = (lastEmailedAt: unknown, now: number) => {
   return Number.isFinite(t) && now - t < THROTTLE_MS;
 };
 
-/** Beta invites are created by an admin in the panel; this only emails one that already exists. */
-export async function prepareBetaInvite(db: Firestore, emailRaw: string, now = Date.now()): Promise<{ email: string }> {
+/** Emails a beta invite. With `create`, an address that is not on the list yet is added first (admin-only caller). */
+export async function prepareBetaInvite(db: Firestore, emailRaw: string, now = Date.now(), opts: { create?: boolean; invitedBy?: string } = {}): Promise<{ email: string; created: boolean }> {
   const email = String(emailRaw || "").trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new InviteError(400, "Enter a valid email address.");
   const ref = db.collection("betaInvitations").doc(email);
   const snap = await ref.get();
-  if (!snap.exists) throw new InviteError(404, "That email is not on the beta list. Add it first.");
+  if (!snap.exists) {
+    if (!opts.create) throw new InviteError(404, "That email is not on the beta list. Add it first.");
+    await ref.set({ email, invitedAt: new Date(now).toISOString(), invitedBy: opts.invitedBy || null, lastEmailedAt: new Date(now).toISOString() });
+    return { email, created: true };
+  }
   if (throttled(snap.data()?.lastEmailedAt, now)) throw new InviteError(429, "An invite was emailed to this address a moment ago. Try again in a few minutes.");
   await ref.update({ lastEmailedAt: new Date(now).toISOString() });
-  return { email };
+  return { email, created: false };
 }
 
 export interface OrgInviteDetails { email: string; orgName: string; role: string; inviterName: string }

@@ -25,8 +25,29 @@ export default function WhatsNewModal({ isOpen, onClose }: WhatsNewModalProps) {
 
   const releases = [
     {
-      version: 'v6.35.0',
+      version: 'v6.36.0',
       tag: 'Latest',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'Invite by Email',
+      date: 'November 2026',
+      icon: Mail,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'Type an email, send an invitation',
+          desc: "Admins can enter one or more addresses and an optional note. Packer Tools adds them and emails each person a ready-made invitation.",
+          badge: 'New'
+        },
+        {
+          title: 'Every email uses the Packer Tools layout',
+          desc: "Receipts, overdue and low-stock notices, alerts and newsletters now match the new design.",
+          badge: 'Improved'
+        }
+      ]
+    },
+    {
+      version: 'v6.35.0',
+      tag: 'Previous',
       tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
       title: 'Branded Emails',
       date: 'November 2026',

@@ -4,7 +4,7 @@ import { Resend } from "resend";
 import nodemailer from "nodemailer";
 import { dbAdmin } from "../firebaseAdmin";
 import { authenticateUser } from "../middleware/auth";
-import { brandedEmail, emailLogoUrl, emailParagraph, appVersion, EMAIL_SITE } from "../emailBrand";
+import { brandedEmail, emailLogoUrl, emailParagraph, emailTable, emailFacts, emailCallout, appVersion, EMAIL_SITE } from "../emailBrand";
 import { rateLimit, requireAdmin, escapeDeep, safeHref, sanitizeRichHtml, isValidEmail } from "../middleware/security";
 
 const router = express.Router();
@@ -564,42 +564,18 @@ router.post("/api/emails/send", authenticateUser, async (req, res) => {
       </tr>
     `).join('');
 
-    htmlContent = `
-      <!DOCTYPE html>
-      <html>
-      <head><meta charset="utf-8"><title>${subject}</title></head>
-      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #fafafa; padding: 40px 10px; margin: 0; color: #1e293b;">
-        <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 24px; box-shadow: 0 10px 30px -5px rgba(0,0,0,0.05); border: 1px solid #f1f5f9; overflow: hidden;">
-          <div style="background-color: ${primaryColor}; padding: 28px; text-align: center; color: #ffffff;">
-            <h2 style="margin: 0; font-size: 22px; font-weight: 900; text-transform: uppercase;">${t.checkout.title}</h2>
-          </div>
-          <div style="padding: 32px 24px;">
-            <p style="font-size: 15px; color: #0f172a; font-weight: bold; margin: 0 0 12px 0;">${t.checkout.greeting.replace('{name}', userName)}</p>
-            <p style="font-size: 13.5px; color: #475569; line-height: 1.6; margin: 0 0 24px 0;">${t.checkout.body}</p>
-            <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 24px;">
-              <thead>
-                <tr style="border-bottom: 2px solid #e2e8f0; font-size: 11px; text-transform: uppercase; color: #94a3b8;">
-                  <th style="padding-bottom: 8px; text-align: left;">Item</th>
-                  <th style="padding-bottom: 8px; text-align: left;">Serial/Tag</th>
-                  <th style="padding-bottom: 8px; text-align: left;">Category</th>
-                  <th style="padding-bottom: 8px; text-align: right;">Qty</th>
-                </tr>
-              </thead>
-              <tbody>${itemsHtml}</tbody>
-            </table>
-            <div style="background-color: #fef2f2; border: 1px solid #fee2e2; border-radius: 12px; padding: 14px;">
-              <p style="font-size: 11.5px; color: #991b1b; font-weight: bold; margin: 0;">⚠️ ${t.checkout.returnNotice}</p>
-            </div>
-          </div>
-          <div style="background-color: #f8fafc; padding: 24px; text-align: center; border-top: 1px solid #f1f5f9; font-size: 11px; color: #94a3b8;">
-            © ${new Date().getFullYear()} ${companyName}
-            ${footerLinksHtml}
-            ${footerCustomTextHtml}
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
+    htmlContent = brandedEmail({
+      label: "Receipt",
+      heading: t.checkout.title,
+      preheader: subject,
+      companyName, logo, accent: primaryColor,
+      bodyHtml:
+        emailParagraph(`<strong>${t.checkout.greeting.replace('{name}', userName)}</strong>`) +
+        emailParagraph(t.checkout.body) +
+        emailTable(["Item", "Serial / tag", "Category", "Qty"], items.map((it: any) => [`<strong>${it.name || 'Equipment'}</strong>`, it.serial || it.assetTag || 'N/A', it.category || 'Gear', String(it.qty || 1)]), ["l", "l", "l", "r"]) +
+        emailCallout(t.checkout.returnNotice),
+      footerHtml: footerLinksHtml + footerCustomTextHtml,
+    });
   } else if (type === 'overdue') {
     const userName = data?.userName || 'Team Member';
     const items = data?.items || [];
@@ -613,41 +589,19 @@ router.post("/api/emails/send", authenticateUser, async (req, res) => {
       </tr>
     `).join('');
 
-    htmlContent = `
-      <!DOCTYPE html>
-      <html>
-      <head><meta charset="utf-8"><title>${subject}</title></head>
-      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #fef2f2; padding: 40px 10px; margin: 0; color: #1e293b;">
-        <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 24px; box-shadow: 0 10px 30px -5px rgba(220,38,38,0.1); border: 1px solid #fecaca; overflow: hidden;">
-          <div style="background-color: #dc2626; padding: 28px; text-align: center; color: #ffffff;">
-            <h2 style="margin: 0; font-size: 22px; font-weight: 900; text-transform: uppercase;">${t.overdue.title}</h2>
-          </div>
-          <div style="padding: 32px 24px;">
-            <p style="font-size: 15px; color: #0f172a; font-weight: bold; margin: 0 0 12px 0;">${t.overdue.greeting.replace('{name}', userName)}</p>
-            <p style="font-size: 13.5px; color: #475569; line-height: 1.6; margin: 0 0 24px 0;">${t.overdue.body}</p>
-            <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 24px;">
-              <thead>
-                <tr style="border-bottom: 2px solid #fecaca; font-size: 11px; text-transform: uppercase; color: #991b1b;">
-                  <th style="padding-bottom: 8px; text-align: left;">Overdue Item</th>
-                  <th style="padding-bottom: 8px; text-align: left;">Serial ID</th>
-                  <th style="padding-bottom: 8px; text-align: right;">Target Return</th>
-                </tr>
-              </thead>
-              <tbody>${rowsHtml}</tbody>
-            </table>
-            <div style="text-align: center; margin-top: 24px;">
-              <a href="https://packer.tools/gear" style="background-color: #dc2626; color: #ffffff; font-weight: bold; padding: 12px 24px; border-radius: 10px; text-decoration: none; display: inline-block; font-size: 13px; text-transform: uppercase;">
-                ${t.overdue.cta}
-              </a>
-            </div>
-          </div>
-          <div style="background-color: #fff5f5; padding: 20px; text-align: center; border-top: 1px solid #fecaca; font-size: 11px; color: #991b1b;">
-            © ${new Date().getFullYear()} ${companyName}
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
+    htmlContent = brandedEmail({
+      label: "Overdue",
+      heading: t.overdue.title,
+      preheader: subject,
+      companyName, logo, accent: primaryColor,
+      bodyHtml:
+        emailParagraph(`<strong>${t.overdue.greeting.replace('{name}', userName)}</strong>`) +
+        emailParagraph(t.overdue.body) +
+        emailTable(["Item", "Serial", "Return by"], items.map((it: any) => [`<strong>${it.name || 'Equipment'}</strong>`, it.serial || 'N/A', it.returnDate || 'Overdue']), ["l", "l", "r"]) +
+        emailCallout(t.overdue.returnNotice),
+      cta: { text: t.overdue.cta, href: `${EMAIL_SITE}/gear` },
+      footerHtml: footerLinksHtml + footerCustomTextHtml,
+    });
   } else if (type === 'low_stock') {
     const items = data?.items || [];
     subject = `[${companyName}] ${t.lowStock.subject}`;
@@ -661,41 +615,17 @@ router.post("/api/emails/send", authenticateUser, async (req, res) => {
       </tr>
     `).join('');
 
-    htmlContent = `
-      <!DOCTYPE html>
-      <html>
-      <head><meta charset="utf-8"><title>${subject}</title></head>
-      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #fffbeb; padding: 40px 10px; margin: 0; color: #1e293b;">
-        <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 24px; box-shadow: 0 10px 30px -5px rgba(217,119,6,0.1); border: 1px solid #fde68a; overflow: hidden;">
-          <div style="background-color: #d97706; padding: 28px; text-align: center; color: #ffffff;">
-            <h2 style="margin: 0; font-size: 22px; font-weight: 900; text-transform: uppercase;">${t.lowStock.title}</h2>
-          </div>
-          <div style="padding: 32px 24px;">
-            <p style="font-size: 13.5px; color: #475569; line-height: 1.6; margin: 0 0 24px 0;">${t.lowStock.body}</p>
-            <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 24px;">
-              <thead>
-                <tr style="border-bottom: 2px solid #fde68a; font-size: 11px; text-transform: uppercase; color: #92400e;">
-                  <th style="padding-bottom: 8px; text-align: left;">Item</th>
-                  <th style="padding-bottom: 8px; text-align: left;">SKU</th>
-                  <th style="padding-bottom: 8px; text-align: center;">Current Qty</th>
-                  <th style="padding-bottom: 8px; text-align: right;">Min Threshold</th>
-                </tr>
-              </thead>
-              <tbody>${rowsHtml}</tbody>
-            </table>
-            <div style="text-align: center; margin-top: 24px;">
-              <a href="https://packer.tools/inventory" style="background-color: #d97706; color: #ffffff; font-weight: bold; padding: 12px 24px; border-radius: 10px; text-decoration: none; display: inline-block; font-size: 13px; text-transform: uppercase;">
-                ${t.lowStock.cta}
-              </a>
-            </div>
-          </div>
-          <div style="background-color: #fffbeb; padding: 20px; text-align: center; border-top: 1px solid #fde68a; font-size: 11px; color: #92400e;">
-            © ${new Date().getFullYear()} ${companyName}
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
+    htmlContent = brandedEmail({
+      label: "Low stock",
+      heading: t.lowStock.title,
+      preheader: subject,
+      companyName, logo, accent: primaryColor,
+      bodyHtml:
+        emailParagraph(t.lowStock.body) +
+        emailTable(["Item", "SKU", "In stock", "Minimum"], items.map((it: any) => [`<strong>${it.name}</strong>`, it.sku || 'N/A', String(it.quantity), String(it.threshold)]), ["l", "l", "r", "r"]),
+      cta: { text: t.lowStock.cta, href: `${EMAIL_SITE}/inventory` },
+      footerHtml: footerLinksHtml + footerCustomTextHtml,
+    });
   } else if (type === 'admin_notification') {
     const title = data?.title || 'System Alert';
     subject = `[${companyName}] ${t.adminAlert.subject.replace('{title}', title)}`;
@@ -708,63 +638,28 @@ router.post("/api/emails/send", authenticateUser, async (req, res) => {
       `).join('')
       : '';
 
-    htmlContent = `
-      <!DOCTYPE html>
-      <html>
-      <head><meta charset="utf-8"><title>${subject}</title></head>
-      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; padding: 40px 10px; margin: 0; color: #0f172a;">
-        <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 20px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.05); border: 1px solid #e2e8f0; overflow: hidden;">
-          <div style="background-color: #0f172a; padding: 24px; color: #ffffff;">
-            <h3 style="margin: 0; font-size: 16px; font-weight: 800; text-transform: uppercase;">🚨 ${companyName} Admin Console</h3>
-          </div>
-          <div style="padding: 32px 24px;">
-            <h2 style="font-size: 18px; font-weight: 800; color: #0f172a; margin: 0 0 12px 0;">${title}</h2>
-            <p style="font-size: 14px; color: #475569; line-height: 1.6; margin: 0 0 24px 0;">${data?.message || ''}</p>
-            ${detailsHtml ? `<div style="background-color: #fafbfc; border-radius: 12px; border: 1px solid #f1f5f9; padding: 16px; margin-bottom: 24px;"><table style="width: 100%; border-collapse: collapse;"><tbody>${detailsHtml}</tbody></table></div>` : ''}
-            <p style="font-size: 11px; color: #475569; background-color: #fef08a; border-radius: 8px; padding: 12px; border: 1px solid #e2e8f0;">
-              ⚠️ ${t.adminAlert.warning}
-            </p>
-          </div>
-          <div style="background-color: #0f172a; padding: 24px; text-align: center; font-size: 11px; color: #94a3b8;">
-            © ${new Date().getFullYear()} ${companyName}
-            ${footerLinksHtml}
-            ${footerCustomTextHtml}
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
+    htmlContent = brandedEmail({
+      label: "Admin alert",
+      heading: String(title),
+      preheader: String(data?.message || title),
+      companyName, logo, accent: primaryColor,
+      bodyHtml:
+        emailParagraph(String(data?.message || '')) +
+        (data?.details ? emailFacts(Object.entries(data.details).map(([k, v]) => [String(k), String(v)] as [string, string])) : '') +
+        emailCallout(t.adminAlert.warning),
+      footerHtml: footerLinksHtml + footerCustomTextHtml,
+    });
   } else {
     subject = data?.subject || `[${companyName}] Operational Notice`;
-    htmlContent = `
-      <!DOCTYPE html>
-      <html>
-      <head><meta charset="utf-8"><title>${subject}</title></head>
-      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #fafafa; padding: 40px 10px; margin: 0; color: #1e293b;">
-        <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 28px; box-shadow: 0 15px 35px -10px rgba(0,0,0,0.05); border: 1px solid #f1f5f9; overflow: hidden;">
-          <div style="background-color: #1e293b; padding: 40px 30px; text-align: center; color: #ffffff;">
-            <img src="${logo}" alt="${companyName} Logo" style="max-height: 50px; max-width: 140px; border-radius: 8px; margin-bottom: 16px; height: auto;" />
-            <h1 style="margin: 0; font-size: 24px; font-weight: 950; text-transform: uppercase;">${data?.title || 'Operational Notice'}</h1>
-          </div>
-          <div style="padding: 40px 30px;">
-            <p style="font-size: 15px; color: #334155; line-height: 1.7; margin: 0 0 28px 0;">${data?.message || ''}</p>
-            ${data?.actionUrl ? `
-              <div style="text-align: center; margin-bottom: 24px;">
-                <a href="${data.actionUrl}" style="background-color: ${primaryColor}; color: #ffffff; font-weight: bold; padding: 14px 28px; border-radius: 12px; text-decoration: none; display: inline-block; font-size: 14px; text-transform: uppercase;">
-                  ${data?.actionText || 'Review Action'}
-                </a>
-              </div>
-            ` : ''}
-          </div>
-          <div style="background-color: #f8fafc; padding: 24px; text-align: center; border-top: 1px solid #f1f5f9; font-size: 11px; color: #94a3b8;">
-            © ${new Date().getFullYear()} ${companyName}
-            ${footerLinksHtml}
-            ${footerCustomTextHtml}
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
+    htmlContent = brandedEmail({
+      label: "Notice",
+      heading: String(data?.title || 'Operational notice'),
+      preheader: String(data?.message || ''),
+      companyName, logo, accent: primaryColor,
+      bodyHtml: emailParagraph(String(data?.message || '')),
+      cta: data?.actionUrl ? { text: String(data?.actionText || 'Review'), href: String(data.actionUrl) } : undefined,
+      footerHtml: footerLinksHtml + footerCustomTextHtml,
+    });
   }
 
   const result = await dispatchEmailPayload(to, subject, htmlContent, fromAddress, companyName);
@@ -791,35 +686,17 @@ router.post("/api/emails/newsletter/broadcast", authenticateUser, requireAdmin, 
   const fromAddress = safeFrom(`${companyName} Newsletter`, "hi@packer.tools");
   const campaignSubject = subject || t.newsletter.defaultSubject;
 
-  const htmlContent = `
-    <!DOCTYPE html>
-    <html>
-    <head><meta charset="utf-8"><title>${campaignSubject}</title></head>
-    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; padding: 40px 10px; margin: 0; color: #0f172a;">
-      <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 28px; box-shadow: 0 15px 35px -10px rgba(0,0,0,0.06); border: 1px solid #e2e8f0; overflow: hidden;">
-        <div style="background-color: #0f172a; padding: 36px 30px; text-align: center; color: #ffffff;">
-          <img src="${logo}" alt="${companyName}" style="max-height: 48px; max-width: 140px; border-radius: 8px; margin-bottom: 12px;" />
-          <h1 style="margin: 0; font-size: 24px; font-weight: 900; letter-spacing: -0.5px;">${title || campaignSubject}</h1>
-        </div>
-        ${bannerUrl ? `<div style="width: 100%; overflow: hidden;"><img src="${bannerUrl}" alt="Newsletter Banner" style="width: 100%; max-height: 240px; object-fit: cover;" /></div>` : ''}
-        <div style="padding: 36px 30px; font-size: 15px; color: #334155; line-height: 1.7;">
-          ${sanitizeRichHtml(bodyHtml) || '<p>Welcome to our latest newsletter update!</p>'}
-          ${ctaUrl ? `
-            <div style="text-align: center; margin: 32px 0 16px 0;">
-              <a href="${ctaUrl}" style="background-color: ${primaryColor}; color: #ffffff; font-weight: bold; padding: 14px 32px; border-radius: 12px; text-decoration: none; display: inline-block; font-size: 14px; text-transform: uppercase;">
-                ${ctaText || 'Read More'}
-              </a>
-            </div>
-          ` : ''}
-        </div>
-        <div style="background-color: #f8fafc; padding: 24px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 11px; color: #94a3b8; line-height: 1.6;">
-          <p style="margin: 0 0 8px 0;">© ${new Date().getFullYear()} ${companyName}. All rights reserved.</p>
-          <p style="margin: 0;"><a href="https://packer.tools/unsubscribe" style="color: ${primaryColor}; text-decoration: underline;">${t.newsletter.unsubscribeText}</a></p>
-        </div>
-      </div>
-    </body>
-    </html>
-  `;
+  const htmlContent = brandedEmail({
+    label: "Newsletter",
+    heading: String(title || campaignSubject),
+    preheader: campaignSubject,
+    companyName, logo, accent: primaryColor,
+    bodyHtml:
+      (bannerUrl ? `<img src="${bannerUrl}" alt="" width="512" style="display:block; width:100%; max-width:512px; height:auto; margin:0 0 16px; border:0;">` : '') +
+      `<div style="font-size:15px; line-height:1.6; color:#14181b;">${sanitizeRichHtml(bodyHtml) || '<p>Welcome to our latest newsletter update.</p>'}</div>`,
+    cta: ctaUrl ? { text: String(ctaText || 'Read more'), href: String(ctaUrl) } : undefined,
+    footerHtml: `<br><a href="${EMAIL_SITE}/unsubscribe" style="color:#6b7378; text-decoration:underline;">${t.newsletter.unsubscribeText}</a>`,
+  });
 
   const results = [];
   for (const recipient of recipients) {
@@ -854,7 +731,7 @@ router.post("/api/emails/auto/trigger", authenticateUser, async (req, res) => {
     const sendRes = await dispatchEmailPayload(
       to,
       `[${companyName}] 🚨 Overdue Gear Return Notice`,
-      `<h3>Overdue Gear Alert</h3><p>Dear ${userName || 'Operator'}, you have ${items.length} overdue item(s).</p>`,
+      brandedEmail({ label: "Overdue", heading: "Overdue gear return", companyName, bodyHtml: emailParagraph(`Dear ${userName || 'Operator'}, you have ${items.length} overdue item(s).`), cta: { text: "View assigned equipment", href: `${EMAIL_SITE}/gear` } }),
       safeFrom(companyName, "no-reply@packer.tools"),
       companyName
     );
@@ -868,7 +745,7 @@ router.post("/api/emails/auto/trigger", authenticateUser, async (req, res) => {
     const sendRes = await dispatchEmailPayload(
       to,
       `[${companyName}] ⚠️ Low Stock Inventory Alert`,
-      `<h3>Low Stock Inventory Alert</h3><p>${items.length} item(s) are below threshold.</p>`,
+      brandedEmail({ label: "Low stock", heading: "Low stock alert", companyName, bodyHtml: emailParagraph(`${items.length} item(s) are below their minimum quantity.`), cta: { text: "Restock items", href: `${EMAIL_SITE}/inventory` } }),
       safeFrom(companyName, "no-reply@packer.tools"),
       companyName
     );
@@ -902,64 +779,22 @@ export function renderKioskReceipt(input: KioskReceiptInput): { subject: string;
     `).join('')
     : '';
 
-  const htmlContent = `
-    <!DOCTYPE html>
-    <html>
-    <head><meta charset="utf-8"><title>${subject}</title></head>
-    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f3f4f6; padding: 40px 10px; margin: 0;">
-      <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 24px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.05); border: 1px solid #e5e7eb; overflow: hidden;">
-        <div style="background-color: ${actionColor}; padding: 30px; text-align: center; color: #ffffff;">
-          <h2 style="margin: 0; font-size: 24px; font-weight: 800; text-transform: uppercase;">${t.checkout.title}</h2>
-          <p style="margin: 8px 0 0 0; font-size: 11px; opacity: 0.85; font-weight: bold; text-transform: uppercase;">Packer Tools Digital Logistics</p>
-        </div>
-        <div style="padding: 40px 30px;">
-          <div style="text-align: center; margin-bottom: 30px; border-bottom: 2px dashed #e5e7eb; padding-bottom: 30px;">
-            <p style="text-transform: uppercase; font-size: 11px; color: #9ca3af; font-weight: 800; letter-spacing: 2px; margin: 0 0 8px 0;">BARCODE REFERENCE</p>
-            <div style="font-family: monospace; font-size: 28px; font-weight: 900; color: #111827; letter-spacing: 4px; background-color: #f9fafb; display: inline-block; padding: 12px 24px; border-radius: 12px; border: 1px solid #f3f4f6; margin-bottom: 12px;">
-              ${orderNumber}
-            </div>
-            <p style="font-size: 12px; color: #6b7280; font-weight: 500; margin: 0;">Logged at: <strong>${timestamp || new Date().toLocaleString()}</strong></p>
-          </div>
-          <div style="background-color: #f9fafb; border-radius: 16px; border: 1px solid #f3f4f6; padding: 20px; margin-bottom: 30px;">
-            <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
-              <tr>
-                <td style="color: #9ca3af; font-weight: bold; text-transform: uppercase; padding: 6px 0;">Operator:</td>
-                <td style="color: #111827; font-weight: 800; text-align: right; padding: 6px 0;">${userName}</td>
-              </tr>
-              <tr>
-                <td style="color: #9ca3af; font-weight: bold; text-transform: uppercase; padding: 6px 0;">Email:</td>
-                <td style="color: #111827; font-weight: 800; text-align: right; padding: 6px 0; font-family: monospace;">${to}</td>
-              </tr>
-              ${expectedReturnDate ? `
-              <tr>
-                <td style="color: #ef4444; font-weight: bold; text-transform: uppercase; padding: 6px 0;">Expected Return:</td>
-                <td style="color: #ef4444; font-weight: 800; text-align: right; padding: 6px 0;">${expectedReturnDate}</td>
-              </tr>
-              ` : ""}
-            </table>
-          </div>
-          <div style="margin-bottom: 40px;">
-            <p style="font-size: 11px; font-weight: bold; color: #9ca3af; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 0 12px 0;">📦 Equipment Manifest</p>
-            <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-              <thead>
-                <tr style="border-bottom: 2px solid #e5e7eb; text-align: left; font-size: 11px; color: #9ca3af; text-transform: uppercase; font-weight: bold;">
-                  <th style="padding-bottom: 8px;">Asset / Name</th>
-                  <th style="padding-bottom: 8px;">Tag</th>
-                  <th style="padding-bottom: 8px;">Category</th>
-                  <th style="padding-bottom: 8px; text-align: right;">Qty</th>
-                </tr>
-              </thead>
-              <tbody>${itemsHtml}</tbody>
-            </table>
-          </div>
-        </div>
-        <div style="background-color: #f3f4f6; padding: 20px; text-align: center; border-top: 1px solid #e5e7eb; font-size: 11px; color: #9ca3af;">
-          Packer Tools Logistics
-        </div>
-      </div>
-    </body>
-    </html>
-  `;
+  const htmlContent = brandedEmail({
+    label: `Kiosk ${actionLabel.toLowerCase()}`,
+    heading: t.checkout.title,
+    preheader: subject,
+    bodyHtml:
+      `<div style="margin:0 0 6px; font-size:12px; letter-spacing:0.06em; text-transform:uppercase; color:#6b7378;">Reference</div>` +
+      `<div style="margin:0 0 18px; display:inline-block; background:#202427; color:#f2f0e6; font-family:'Courier New',monospace; font-size:24px; font-weight:700; letter-spacing:4px; padding:10px 18px; border-bottom:4px solid #ff5500;">${orderNumber}</div>` +
+      emailFacts([
+        ["Logged", String(timestamp || new Date().toLocaleString())],
+        ["Operator", String(userName || '')],
+        ["Email", String(to)],
+        ...(expectedReturnDate ? [["Return by", String(expectedReturnDate)] as [string, string]] : []),
+      ]) +
+      emailTable(["Item", "Tag", "Category", "Qty"], (Array.isArray(items) ? items : []).map((it: any) => [`<strong>${it.name || 'Equipment'}</strong>`, it.assetTag || it.serial || 'N/A', it.category || 'Gear', String(it.qty || 1)]), ["l", "l", "l", "r"]),
+    note: "Keep this email as your receipt.",
+  });
   return { subject, html: htmlContent };
 }
 
@@ -983,28 +818,13 @@ router.post("/api/send-welcome-email", authenticateUser, async (req, res) => {
   const subject = t.welcome.subject.replace('{companyName}', 'Packer Tools');
   const name = displayName || "Explorer";
 
-  const htmlContent = `
-    <!DOCTYPE html>
-    <html>
-    <head><meta charset="utf-8"><title>${subject}</title></head>
-    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #fafafa; padding: 40px 10px; margin: 0; color: #1e293b;">
-      <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 32px; box-shadow: 0 20px 40px -15px rgba(0,0,0,0.06); border: 1px solid #f1f5f9; overflow: hidden;">
-        <div style="background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); padding: 50px 40px; text-align: center; color: #ffffff;">
-          <h1 style="margin: 0; font-size: 28px; font-weight: 900;">${t.welcome.greeting.replace('{name}', name)}</h1>
-        </div>
-        <div style="padding: 40px 30px;">
-          <p style="font-size: 15px; color: #64748b; line-height: 1.7; margin: 0 0 24px 0;">${t.welcome.body}</p>
-          <div style="background-color: #1e293b; color: #ffffff; border-radius: 20px; padding: 24px; text-align: center; margin-bottom: 35px;">
-            <span style="font-size: 18px; font-weight: 800; display: block; margin-bottom: 12px;">Plan: ${subPlan}</span>
-            <a href="https://packer.tools" style="background-color: #f27d26; color: #ffffff; text-decoration: none; font-weight: 800; font-size: 12px; text-transform: uppercase; padding: 12px 24px; display: inline-block; border-radius: 10px;">
-              ${t.welcome.cta}
-            </a>
-          </div>
-        </div>
-      </div>
-    </body>
-    </html>
-  `;
+  const htmlContent = brandedEmail({
+    label: "Welcome",
+    heading: t.welcome.greeting.replace('{name}', name),
+    preheader: subject,
+    bodyHtml: emailParagraph(t.welcome.body) + emailFacts([["Plan", String(subPlan)]]),
+    cta: { text: t.welcome.cta, href: EMAIL_SITE },
+  });
 
   const result = await dispatchEmailPayload(to, subject, htmlContent, "onboarding-welcome@packer.tools", "Packer Tools");
   return res.json(result);
@@ -1018,25 +838,13 @@ router.post("/api/send-contact-email", authenticateUser, async (req, res) => {
   const name = `${firstName || "Anonymous"} ${lastName || ""}`.trim();
   const subject = `[Packer Tools Contact Feed] Message from ${name}`;
 
-  const htmlContent = `
-    <!DOCTYPE html>
-    <html>
-    <head><meta charset="utf-8"><title>Contact Inquiry</title></head>
-    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; padding: 40px 10px; margin: 0; color: #334155;">
-      <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 24px; border: 1px solid #e2e8f0; overflow: hidden;">
-        <div style="background-color: #0f172a; padding: 30px 24px; text-align: center; color: #ffffff;">
-          <h2 style="margin: 0; font-size: 20px; font-weight: 800;">📬 Contact Inquiry</h2>
-        </div>
-        <div style="padding: 35px 24px;">
-          <p style="font-size: 14px; color: #0f172a; font-weight: bold; margin: 0 0 12px 0;">From: ${name} (${email})</p>
-          <div style="background-color: #fafbfc; border: 1px solid #f1f5f9; border-radius: 12px; padding: 18px; font-size: 14px; line-height: 1.7;">
-            "${message}"
-          </div>
-        </div>
-      </div>
-    </body>
-    </html>
-  `;
+  const htmlContent = brandedEmail({
+    label: "Contact form",
+    heading: `Message from ${name}`,
+    preheader: String(message).slice(0, 90),
+    bodyHtml: emailFacts([["From", `${name} (${email})`]]) + `<div style="margin:0 0 18px; padding:14px; background:#ffffff; border:1px solid #c9c6b8; font-size:15px; line-height:1.6; white-space:pre-wrap;">${message}</div>`,
+    note: "Reply to this person at the address above.",
+  });
 
   const result = await dispatchEmailPayload(process.env.CONTACT_INBOX || "hi@packer.tools", subject, htmlContent, "contact-form@packer.tools", "Packer Tools");
   return res.json(result);

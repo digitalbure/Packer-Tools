@@ -100,3 +100,24 @@ ${pre}
 </td></tr></table>
 </body></html>`;
 }
+
+/**
+ * Data table for manifests and lists. Cells are trusted HTML (callers pass already-escaped strings).
+ * `align` is per column: "l" (default), "r", "c".
+ */
+export function emailTable(head: string[], rows: string[][], align: ("l" | "r" | "c")[] = []): string {
+  const a = (i: number) => (align[i] === "r" ? "right" : align[i] === "c" ? "center" : "left");
+  const th = head.map((h, i) => `<th align="${a(i)}" style="padding:0 8px 6px 0; border-bottom:2px solid #14181b; font-size:12px; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; color:#4a5257; text-align:${a(i)};">${h}</th>`).join("");
+  const body = rows.map(r => `<tr>${r.map((c, i) => `<td align="${a(i)}" style="padding:9px 8px 9px 0; border-bottom:1px solid #c9c6b8; font-size:14px; color:#14181b; text-align:${a(i)}; ${i === 1 ? "font-family:'Courier New',monospace; font-size:13px;" : ""}">${c}</td>`).join("")}</tr>`).join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse; margin:0 0 18px;"><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+/** Label/value pairs (operator, email, return date...). Values are trusted HTML. */
+export function emailFacts(pairs: [string, string][]): string {
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px;">${pairs.map(([k, v]) => `<tr><td style="padding:3px 16px 3px 0; font-size:13px; color:#6b7378; white-space:nowrap;">${k}</td><td style="padding:3px 0; font-size:14px; font-weight:700; color:#14181b;">${v}</td></tr>`).join("")}</table>`;
+}
+
+/** Boxed callout, e.g. return reminders. */
+export function emailCallout(html: string): string {
+  return `<div style="margin:0 0 18px; padding:12px 14px; background:#e9e5d0; border-left:4px solid #ff5500; font-size:14px; line-height:1.5; color:#14181b;">${html}</div>`;
+}

@@ -1,6 +1,6 @@
 # 🚀 Release Information & Production Build Guide
 
-## Current Application Version: `v6.35.0`
+## Current Application Version: `v6.36.0`
 **Status:** Stable Production Release  
 **Environment:** GCP Cloud Run Container (Vite Node Proxy)  
 **Database/Backend:** Google Firestore + Firebase Authentication
@@ -12,6 +12,15 @@ This document provides complete instructions on how to build, run, and tag this 
 ## 📦 Complete Stable Release & Version History
 
 Below is the consolidated history of Packer Tools, tracing all production rollouts back to the original container deployment.
+
+---
+
+### ✉️ Release: v6.36.0 (All Emails on the Branded Layout, Invite by Email)
+*Released on: November 30, 2026*
+- **Every email now uses the Packer Tools layout:** checkout and kiosk receipts, overdue and low-stock notices, admin alerts, newsletters, the generic notice, the contact-form message and the automated triggers. Tables, fact lists and callouts come from shared helpers in `server/emailBrand.ts`.
+- **Invite people by typing their email.** In Admin, Beta invitations: enter one or more addresses (comma, space or line separated, up to 25) and an optional personal note. Packer Tools adds each address to the beta list and emails a ready-made invitation that names who invited them, includes the note, the 3-month trial and three steps to start. If one address fails the others still send. Turn off "Email each person an invitation" to only authorize.
+- `POST /api/invites/beta` now accepts `emails` and `note` and adds unlisted addresses (admin only); the 5-minute resend throttle still applies per address.
+- Tests: `tests/invites.mts` (create-and-send cases), `tests/email-brand.mts` (14 checks).
 
 ---
 

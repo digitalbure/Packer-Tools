@@ -1,5 +1,5 @@
 /** Branded email layout: hosted logo, real version, escaping. Pure functions, no emulator needed. */
-import { brandedEmail, emailLogoUrl, appVersion, emailParagraph, EMAIL_LOGO_URL } from "../server/emailBrand";
+import { emailTable, emailFacts, emailCallout, brandedEmail, emailLogoUrl, appVersion, emailParagraph, EMAIL_LOGO_URL } from "../server/emailBrand";
 import fs from "fs";
 
 let pass = 0, failed = 0;
@@ -20,5 +20,8 @@ check("uses the hosted logo image", html.includes(`src="${EMAIL_LOGO_URL}"`));
 check("button link is escaped and present", html.includes('href="https://packer.tools/a?b=1&amp;c=2"'));
 check("no data: or stock-photo images", !/src="data:/.test(html) && !html.includes("unsplash"));
 
+const tbl = emailTable(["Item", "Tag"], [["<strong>Cam</strong>", "CAM-014"]], ["l", "r"]);
+check("table renders head and rows", tbl.includes("Item") && tbl.includes("CAM-014") && tbl.includes("text-align:right"));
+check("facts and callout render", emailFacts([["From", "A"]]).includes("From") && emailCallout("Return it").includes("Return it"));
 console.log(`\n${pass} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

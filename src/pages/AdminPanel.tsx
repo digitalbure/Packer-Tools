@@ -182,6 +182,8 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
   const [newInviteEmail, setNewInviteEmail] = useState('');
   const [emailBetaInvite, setEmailBetaInvite] = useState(true);
   const [sendingBetaInvite, setSendingBetaInvite] = useState<string | null>(null);
+  const [betaInviteNote, setBetaInviteNote] = useState('');
+  const [betaInviteBusy, setBetaInviteBusy] = useState(false);
 
   const sendBetaInviteEmail = async (email: string, quiet = false): Promise<boolean> => {
     setSendingBetaInvite(email);
@@ -2574,36 +2576,47 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
               <div className="bg-white p-6 rounded-3xl border border-neutral-100 shadow-sm space-y-6">
                 <div>
                   <h3 className="text-sm font-bold text-neutral-900">Add Beta Invitations</h3>
-                  <p className="text-xs text-neutral-400 mt-0.5">Explicitly authorize custom emails to bypass the gate and start their 3-month trial.</p>
+                  <p className="text-xs text-neutral-400 mt-0.5">Type one or more email addresses. Packer Tools adds them and emails each person a ready-made invitation with a 3-month trial.</p>
                 </div>
 
                 <form 
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    const trimmed = newInviteEmail.trim().toLowerCase();
-                    if (!trimmed) return;
+                    const list = [...new Set(newInviteEmail.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))];
+                    if (!list.length || betaInviteBusy) return;
+                    setBetaInviteBusy(true);
                     try {
-                      await setDoc(doc(db, 'betaInvitations', trimmed), {
-                        email: trimmed,
-                        invitedAt: new Date().toISOString()
-                      });
-                      setNewInviteEmail('');
-                      if (emailBetaInvite) {
-                        if (await sendBetaInviteEmail(trimmed, true)) toast.success(`Authorized ${trimmed} and emailed the invite.`);
-                      } else {
-                        toast.success(`Authorized ${trimmed}. Send them the link yourself: https://packer.tools`);
+                      if (!emailBetaInvite) {
+                        for (const em of list) await setDoc(doc(db, 'betaInvitations', em), { email: em, invitedAt: new Date().toISOString() });
+                        setNewInviteEmail('');
+                        toast.success(`Authorized ${list.length} ${list.length === 1 ? 'address' : 'addresses'}. Send them the link yourself: https://packer.tools`);
+                        return;
                       }
-                    } catch (error) {
-                      console.error("Failed to add invite:", error);
-                      toast.error("Failed to save invitation.");
+                      const res = await authenticatedFetch('/api/invites/beta', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ emails: list, note: betaInviteNote }),
+                      });
+                      const data = await res.json().catch(() => ({}));
+                      if (!res.ok) throw new Error(data.error || 'The invites could not be sent.');
+                      const failed = (data.results || []).filter((r: any) => !r.sent);
+                      if (data.count > 0) toast.success(`Invited and emailed ${data.count} ${data.count === 1 ? 'person' : 'people'}.`);
+                      failed.forEach((r: any) => toast.error(`${r.email}: ${r.error}`));
+                      setNewInviteEmail(failed.map((r: any) => r.email).join(', '));
+                      if (!failed.length) setBetaInviteNote('');
+                    } catch (error: any) {
+                      console.error("Failed to invite:", error);
+                      toast.error(error.message || "Failed to send invitations.");
+                    } finally {
+                      setBetaInviteBusy(false);
                     }
                   }}
                   className="flex gap-2"
                 >
                   <input
-                    type="email"
+                    type="text"
                     required
-                    placeholder="teammate@agency.com"
+                    placeholder="teammate@agency.com, another@studio.com"
                     value={newInviteEmail}
                     onChange={(e) => setNewInviteEmail(e.target.value)}
                     className="flex-1 px-4 py-3 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-primary focus:bg-white transition"
@@ -2613,12 +2626,22 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
                     className="px-5 py-3 bg-neutral-900 text-white rounded-xl text-xs font-bold hover:bg-neutral-800 transition shadow active:scale-95 flex items-center gap-1 shrink-0 cursor-pointer"
                   >
                     <Plus size={14} />
-                    <span>Authorize</span>
+                    <span>{betaInviteBusy ? 'Sending...' : emailBetaInvite ? 'Invite' : 'Authorize'}</span>
                   </button>
                 </form>
+                {emailBetaInvite && (
+                  <input
+                    type="text"
+                    maxLength={500}
+                    placeholder="Optional personal note, included in the email"
+                    value={betaInviteNote}
+                    onChange={(e) => setBetaInviteNote(e.target.value)}
+                    className="w-full px-4 py-3 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-primary focus:bg-white transition"
+                  />
+                )}
                 <label className="flex items-center gap-2 text-xs text-neutral-600 font-medium cursor-pointer select-none">
                   <input type="checkbox" checked={emailBetaInvite} onChange={(e) => setEmailBetaInvite(e.target.checked)} className="h-4 w-4" />
-                  <span>Email them an invite with the sign-up link</span>
+                  <span>Email each person an invitation (turn off to only authorize)</span>
                 </label>
               </div>
 
