@@ -182,6 +182,30 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
   const [newInviteEmail, setNewInviteEmail] = useState('');
   const [emailBetaInvite, setEmailBetaInvite] = useState(true);
   const [sendingBetaInvite, setSendingBetaInvite] = useState<string | null>(null);
+  const [deletingUid, setDeletingUid] = useState<string | null>(null);
+  // Deletes a user's login, profile and everything stored under it. The server refuses yourself and other super admins.
+  const handleDeleteUserAccount = async (u: UserProfile) => {
+    if (!u?.uid || deletingUid) return;
+    if (u.uid === user.uid) { toast.error("You can't delete your own account here."); return; }
+    const label = u.email || u.displayName || u.uid;
+    if (!window.confirm(`Delete ${label}?\n\nThis permanently removes their login, profile and gear library. It can't be undone.`)) return;
+    setDeletingUid(u.uid);
+    try {
+      const res = await authenticatedFetch('/api/admin/users/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid: u.uid }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'The user could not be deleted.');
+      setUsers(prev => prev.filter(x => x.uid !== u.uid));
+      toast.success(`Deleted ${label}.`);
+    } catch (e: any) {
+      toast.error(e.message || 'The user could not be deleted.');
+    } finally {
+      setDeletingUid(null);
+    }
+  };
   const [betaInviteNote, setBetaInviteNote] = useState('');
   const [betaInviteBusy, setBetaInviteBusy] = useState(false);
 
@@ -5374,7 +5398,13 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
                         <button className="p-2 text-neutral-400 hover:text-primary transition rounded-lg hover:bg-neutral-100">
                           <Mail size={16} />
                         </button>
-                        <button className="p-2 text-neutral-400 hover:text-red-500 transition rounded-lg hover:bg-red-50">
+                        <button
+                          onClick={() => handleDeleteUserAccount(u)}
+                          disabled={deletingUid === u.uid || u.uid === user.uid}
+                          title={u.uid === user.uid ? "You can't delete your own account" : 'Delete user'}
+                          aria-label={`Delete ${u.email || u.displayName || 'user'}`}
+                          className="p-2 text-neutral-400 hover:text-red-500 transition rounded-lg hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
                           <Trash2 size={16} />
                         </button>
                       </div>
@@ -5412,7 +5442,12 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
                       <ShoppingBag size={16}/>
                     </button>
                     <button className="p-3 bg-neutral-50 text-neutral-400 rounded-xl"><Mail size={16}/></button>
-                    <button className="p-3 bg-red-50 text-red-400 rounded-xl"><Trash2 size={16}/></button>
+                    <button
+                      onClick={() => handleDeleteUserAccount(u)}
+                      disabled={deletingUid === u.uid || u.uid === user.uid}
+                      aria-label={`Delete ${u.email || u.displayName || 'user'}`}
+                      className="p-3 bg-red-50 text-red-400 rounded-xl disabled:opacity-40"
+                    ><Trash2 size={16}/></button>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">

@@ -4,7 +4,7 @@ import { authenticateUser } from "../middleware/auth";
 import { rateLimit, requireAdmin, escapeHtml } from "../middleware/security";
 import { brandedEmail, emailParagraph } from "../emailBrand";
 import { dispatchEmailPayload, safeFrom } from "./email";
-import { AdminUserError, applyOrphanLinks, callerIsSuperAdmin, createManagedUser, findOrphans } from "../admin/userAccounts";
+import { AdminUserError, applyOrphanLinks, callerIsSuperAdmin, createManagedUser, deleteManagedUser, findOrphans } from "../admin/userAccounts";
 
 /**
  * Admin user management. Runs server-side with the Admin SDK because creating another person's login
@@ -51,6 +51,19 @@ router.post(
     const emailSent = sent?.success === true && !sent?.simulated;
     // If email is not configured, hand the link to the admin (who is allowed to create the account) to pass on.
     res.json({ uid, emailSent, emailError: emailSent ? undefined : (sent?.error || sent?.notice || "The email was not sent."), link: emailSent ? undefined : link });
+  })
+);
+
+router.post(
+  "/api/admin/users/delete",
+  authenticateUser,
+  requireAdmin,
+  rateLimit("admin-user-delete", 30, 60 * 60 * 1000),
+  wrap(async (req, res) => {
+    const actorUid = req.user.uid as string;
+    const isSuper = await callerIsSuperAdmin(dbAdmin, actorUid, req.user);
+    const result = await deleteManagedUser(admin.auth(), dbAdmin, String(req.body?.uid || ""), actorUid, isSuper);
+    res.json({ deleted: true, ...result });
   })
 );
 

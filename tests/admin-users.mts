@@ -1,6 +1,6 @@
 /** Admin-created accounts and linking of manually added ("man-…") profiles. Auth + Firestore emulators, Admin SDK. */
 import { admin, dbAdmin } from "../server/firebaseAdmin";
-import { AdminUserError, applyOrphanLinks, createManagedUser, findOrphans } from "../server/admin/userAccounts";
+import { AdminUserError, applyOrphanLinks, createManagedUser, deleteManagedUser, findOrphans } from "../server/admin/userAccounts";
 
 let pass = 0, failed = 0;
 const check = (name: string, cond: boolean, extra = "") => { cond ? pass++ : failed++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${cond ? "" : "  <- " + extra}`); };
@@ -55,6 +55,25 @@ check("linked manual profiles are removed", !(await dbAdmin.collection("users").
 check("skipped manual profiles are left untouched", (await dbAdmin.collection("users").doc("man-ccc").get()).exists && (await dbAdmin.collection("users").doc("man-ddd").get()).exists);
 const unv = (await dbAdmin.collection("users").doc("man-ddd").get()).data()!;
 check("the unverified owner's super-admin flag did not transfer", unv.isSuperAdmin === true && !(await dbAdmin.collection("users").doc((await auth.getUserByEmail("unverified@orph.dev")).uid).get()).exists);
+
+// ---- delete ----
+const delMe = await createManagedUser(auth, dbAdmin, { displayName: "Del Me", email: "delme@created.dev" }, "super1", true, "https://packer.tools/");
+await dbAdmin.collection("users").doc(delMe.uid).collection("gearLibrary").doc("g1").set({ name: "Camera" });
+check("a non-super admin cannot delete (403)", await rejects(deleteManagedUser(auth, dbAdmin, delMe.uid, "admin1", false), 403) && (await dbAdmin.collection("users").doc(delMe.uid).get()).exists);
+check("you cannot delete yourself (400)", await rejects(deleteManagedUser(auth, dbAdmin, "super1", "super1", true), 400));
+check("another super admin cannot be deleted (403)", await rejects(deleteManagedUser(auth, dbAdmin, sup.uid, "super1", true), 403) && (await dbAdmin.collection("users").doc(sup.uid).get()).exists);
+check("a missing or invalid uid is refused (400)", await rejects(deleteManagedUser(auth, dbAdmin, "", "super1", true), 400) && await rejects(deleteManagedUser(auth, dbAdmin, "a/b", "super1", true), 400));
+check("an unknown user is a 404", await rejects(deleteManagedUser(auth, dbAdmin, "nobody-here", "super1", true), 404));
+const gone = await deleteManagedUser(auth, dbAdmin, delMe.uid, "super1", true);
+check("deleting removes the login, the profile and what is stored under it", gone.deletedLogin === true && gone.email === "delme@created.dev"
+  && !(await dbAdmin.collection("users").doc(delMe.uid).get()).exists
+  && (await dbAdmin.collection("users").doc(delMe.uid).collection("gearLibrary").get()).empty
+  && await auth.getUser(delMe.uid).then(() => false, (e: any) => e.code === "auth/user-not-found"));
+check("a profile added by hand (no login) can be deleted too", await (async () => {
+  await dbAdmin.collection("users").doc("man-zzz").set({ uid: "man-zzz", email: "hand@added.dev", displayName: "By hand", role: "viewer", plan: "free" });
+  const r = await deleteManagedUser(auth, dbAdmin, "man-zzz", "super1", true);
+  return r.deletedLogin === false && !(await dbAdmin.collection("users").doc("man-zzz").get()).exists;
+})());
 
 console.log(`\n${pass} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

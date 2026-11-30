@@ -155,3 +155,34 @@ export async function applyOrphanLinks(auth: Auth, db: Firestore, actorUid: stri
   }
   return { linked, skipped };
 }
+
+export interface DeleteResult { uid: string; email: string; deletedLogin: boolean }
+
+/**
+ * Deletes a user: their login (if they have one; profiles added by hand before accounts were real have none),
+ * their profile and everything stored under it (gear library and the like). Only a super admin may do this,
+ * never to themselves and never to another super admin (remove that access first). Data owned elsewhere
+ * (organizations, shared lists) is not touched.
+ */
+export async function deleteManagedUser(auth: Auth, db: Firestore, targetUid: string, actorUid: string, actorIsSuper: boolean): Promise<DeleteResult> {
+  const uid = String(targetUid || "").trim();
+  if (!uid || uid.length > 200 || uid.includes("/")) throw new AdminUserError(400, "Choose a user to delete.");
+  if (!actorIsSuper) throw new AdminUserError(403, "Only a super admin can delete users.");
+  if (uid === actorUid) throw new AdminUserError(400, "You can't delete your own account here.");
+
+  const ref = db.collection("users").doc(uid);
+  const snap = await ref.get();
+  const profile = snap.data() || {};
+  let authUser: { email?: string } | null = null;
+  try { authUser = await auth.getUser(uid); } catch (e: any) { if (e?.code !== "auth/user-not-found") throw e; }
+  if (!snap.exists && !authUser) throw new AdminUserError(404, "That user no longer exists.");
+  if (profile.isSuperAdmin === true || profile.role === "superAdmin") {
+    throw new AdminUserError(403, "That user is a super admin. Remove their super admin access first, then delete them.");
+  }
+
+  if (authUser) await auth.deleteUser(uid);
+  await db.recursiveDelete(ref);
+  const email = String(profile.email || authUser?.email || "");
+  console.log(`[AdminUsers] ${actorUid} deleted user ${uid} (${email})`);
+  return { uid, email, deletedLogin: !!authUser };
+}

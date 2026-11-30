@@ -1,6 +1,6 @@
 # 🚀 Release Information & Production Build Guide
 
-## Current Application Version: `v6.36.1`
+## Current Application Version: `v6.36.2`
 **Status:** Stable Production Release  
 **Environment:** GCP Cloud Run Container (Vite Node Proxy)  
 **Database/Backend:** Google Firestore + Firebase Authentication
@@ -12,6 +12,16 @@ This document provides complete instructions on how to build, run, and tag this 
 ## 📦 Complete Stable Release & Version History
 
 Below is the consolidated history of Packer Tools, tracing all production rollouts back to the original container deployment.
+
+---
+
+### 🗑️ Release: v6.36.2 (Delete Users in the Super Admin Panel)
+*Released on: November 30, 2026*
+The Trash button on each row of Admin → Manage Users did nothing (it had no action), and there was no way to delete a user. Now it deletes the person's login (if they have one), their profile and everything stored under it, after a confirmation that names them.
+- Only a super admin can delete. You can't delete yourself or another super admin (remove their super admin access first). Profiles added by hand before accounts were real (no login) can be deleted too.
+- New `POST /api/admin/users/delete`; `deleteManagedUser` in `server/admin/userAccounts.ts`; the action is logged on the server. Organizations and shared lists the person belonged to are not changed.
+- Tests: 7 new checks in `tests/admin-users.mts` (29 in all).
+- The Mail button beside it still has no action.
 
 ---
 
