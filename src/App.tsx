@@ -1,3 +1,5 @@
+import SignInModalHost from './components/auth/SignInModal';
+import VerifyEmailBanner from './components/auth/VerifyEmailBanner';
 import { HashRouter as Router } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { PayPalScriptProvider } from '@paypal/react-paypal-js';
@@ -26,6 +28,8 @@ export default function App() {
     <ErrorBoundary>
       <PayPalScriptProvider options={paypalOptions}>
         <Toaster position="bottom-right" richColors />
+        <SignInModalHost />
+        <VerifyEmailBanner />
         <ThemeProvider>
           <AuthProvider>
             <PlanProvider>

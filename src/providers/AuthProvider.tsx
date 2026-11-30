@@ -728,7 +728,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           console.warn("[Auth] Failed to retrieve Custom Claims:", claimsError);
         }
 
-        const userEmail = (firebaseUser.email || '').toLowerCase().trim();
+        // Invitations are matched by email, so only a verified address may claim them (email/password signups are unverified until the link is clicked).
+        const userEmail = firebaseUser.emailVerified ? (firebaseUser.email || '').toLowerCase().trim() : '';
         if (userEmail) {
           try {
             const inviteSnap = await getDoc(doc(db, 'betaInvitations', userEmail));
@@ -831,7 +832,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const newUser: UserProfile = {
               uid: firebaseUser.uid,
               email: firebaseUser.email || '',
-              displayName: firebaseUser.displayName || 'User',
+              displayName: firebaseUser.displayName || (firebaseUser.email || '').split('@')[0] || 'User',
               photoURL: firebaseUser.photoURL || '',
               orgId: initialOrgId,
               plan: isInvitedGuest ? 'enterprise' : 'free',

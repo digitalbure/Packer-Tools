@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Sparkles, Cpu, Layers, Zap, CheckCircle2, CloudOff, Database, Smartphone, QrCode, Terminal, HelpCircle, UserCog, ArrowRightLeft, ShoppingBag } from 'lucide-react';
+import { X, Sparkles, Cpu, Layers, Zap, CheckCircle2, CloudOff, Database, Smartphone, QrCode, Terminal, HelpCircle, UserCog, ArrowRightLeft, ShoppingBag, LogIn, UserPlus, Mail } from 'lucide-react';
 import { APP_VERSION } from '../version';
 
 interface WhatsNewModalProps {
@@ -25,8 +25,171 @@ export default function WhatsNewModal({ isOpen, onClose }: WhatsNewModalProps) {
 
   const releases = [
     {
-      version: 'v6.28.0',
+      version: 'v6.36.0',
       tag: 'Latest',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'Invite by Email',
+      date: 'November 2026',
+      icon: Mail,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'Type an email, send an invitation',
+          desc: "Admins can enter one or more addresses and an optional note. Packer Tools adds them and emails each person a ready-made invitation.",
+          badge: 'New'
+        },
+        {
+          title: 'Every email uses the Packer Tools layout',
+          desc: "Receipts, overdue and low-stock notices, alerts and newsletters now match the new design.",
+          badge: 'Improved'
+        }
+      ]
+    },
+    {
+      version: 'v6.35.0',
+      tag: 'Previous',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'Branded Emails',
+      date: 'November 2026',
+      icon: Mail,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'Emails that look like Packer Tools',
+          desc: "Verification codes, welcome, invitations and set-password emails now share one clear layout with the Packer Tools logo.",
+          badge: 'New'
+        },
+        {
+          title: 'Logo and version fixed in the email test',
+          desc: "The test email now shows the logo and the real app version.",
+          badge: 'Fix'
+        }
+      ]
+    },
+    {
+      version: 'v6.34.0',
+      tag: 'Previous',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'Email Invites',
+      date: 'November 2026',
+      icon: Mail,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'Invite people by email from the app',
+          desc: "Beta invitations and organization invitations can now email the person a link, with a button to send it again.",
+          badge: 'New'
+        },
+      ],
+    },
+    {
+      version: 'v6.33.0',
+      tag: 'Stable',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'Admin-Created Accounts',
+      date: 'November 2026',
+      icon: UserPlus,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'Adding a user now creates a real account',
+          desc: "Admins add someone by email and role; they receive a link to set their own password. No temporary passwords to share.",
+          badge: 'Admin'
+        },
+        {
+          title: 'Link manually added users to their accounts',
+          desc: "Older manual profiles can be linked to the person's verified account so their role and plan carry over.",
+          badge: 'Admin'
+        },
+      ],
+    },
+    {
+      version: 'v6.32.0',
+      tag: 'Stable',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'See a Job Run in 3D',
+      date: 'November 2026',
+      icon: Layers,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'A scroll-through 3D tour of a job',
+          desc: "Open /journey and scroll: a case of kit opens, comes apart, gets packed from a list, tagged, signed out at a kiosk, taken on the road and counted back in.",
+          badge: 'New'
+        },
+        {
+          title: 'Plain version if 3D is off or unavailable',
+          desc: "If your device has reduced motion turned on or no WebGL, you get the same seven chapters as a simple page.",
+          badge: 'Accessibility'
+        },
+      ],
+    },
+    {
+      version: 'v6.31.0',
+      tag: 'Stable',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'My Listings, On Brand',
+      date: 'November 2026',
+      icon: ShoppingBag,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'The Listings console matches the rest of the marketplace',
+          desc: "Listings, bookings, the calendar, reservations and all three dialogs are rebuilt on the same design, with plainer wording throughout.",
+          badge: 'Design'
+        },
+        {
+          title: 'Booking links open the booking form',
+          desc: "Copied booking links now use the correct address and scroll straight to the booking form.",
+          badge: 'Fix'
+        },
+      ],
+    },
+    {
+      version: 'v6.30.0',
+      tag: 'Stable',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'Seller Storefronts, On Brand',
+      date: 'November 2026',
+      icon: ShoppingBag,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'Seller shop pages match the marketplace',
+          desc: "Rebuilt on the same design as the browse page: listing cards, filter, and contact dialog.",
+          badge: 'Design'
+        },
+        {
+          title: 'Listing links from a shop page now open the listing',
+          desc: "They pointed at a page that doesn't exist. Also removed the 'Verified Store' badge, which every shop showed without any check behind it.",
+          badge: 'Fix'
+        },
+      ],
+    },
+    {
+      version: 'v6.29.0',
+      tag: 'Stable',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'Sign In With Email',
+      date: 'November 2026',
+      icon: LogIn,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'Create an account or sign in with your email',
+          desc: "You no longer need a Google account. Sign in or register with an email and password, and reset your password if you forget it. Google sign-in still works.",
+          badge: 'New'
+        },
+        {
+          title: 'Invitations and shared items need a verified email',
+          desc: "Since anyone can now type any email when registering, invitations, bookings and shared inventories sent to an address only unlock once that address is verified. We email a link when you sign up.",
+          badge: 'Security'
+        },
+      ],
+    },
+    {
+      version: 'v6.28.0',
+      tag: 'Stable',
       tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
       title: 'Marketplace, On Brand',
       date: 'September 2026',

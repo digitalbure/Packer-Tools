@@ -7,7 +7,7 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword } from "firebase/auth";
 import { getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc } from "firebase/firestore";
-import { dbAdmin } from "../server/firebaseAdmin";
+import { admin as adminSdk, dbAdmin } from "../server/firebaseAdmin";
 
 let pass = 0, failed = 0;
 const check = (name: string, cond: boolean) => { cond ? pass++ : failed++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}`); };
@@ -24,6 +24,7 @@ connectFirestoreEmulator(fs, fh, Number(fp));
 
 async function mkUser(email: string, extra: Record<string, unknown> = {}) {
   const cred = await createUserWithEmailAndPassword(auth, email, "password123");
+  await adminSdk.auth().updateUser(cred.user.uid, { emailVerified: true }); // email-matched access requires a verified address
   await dbAdmin.collection("users").doc(cred.user.uid).set({ uid: cred.user.uid, email, plan: "free", ...extra });
   return cred.user.uid;
 }

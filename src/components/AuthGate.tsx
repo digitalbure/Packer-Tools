@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShieldAlert, ArrowRight, Lock } from 'lucide-react';
-import { signInWithGoogle } from '../firebase';
+import { openSignIn } from './auth/openSignIn';
 import PackerLogo from './PackerLogo';
 import { AdminSettings } from '../types';
 
@@ -42,10 +42,10 @@ export default function AuthGate({ adminSettings }: { adminSettings?: AdminSetti
         {/* Call to action element */}
         <div className="space-y-4 pt-2">
           <button
-            onClick={signInWithGoogle}
+            onClick={() => openSignIn()}
             className="w-full py-4 bg-neutral-900 text-white hover:bg-black rounded-2xl text-[11px] font-black uppercase tracking-widest shadow-xl shadow-neutral-900/10 transition-all duration-150 transform hover:-translate-y-[2px] active:translate-y-0 flex items-center justify-center gap-3 group"
           >
-            <span>Sign In with Google</span>
+            <span>Sign in</span>
             <ArrowRight size={14} className="group-hover:translate-x-[4px] transition-transform duration-155" />
           </button>
 

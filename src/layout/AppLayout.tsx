@@ -66,7 +66,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     currentHash === '' || 
     currentHash === '#/' || 
     currentHash === '#' || 
-    currentHash.startsWith('#/landing')
+    currentHash.startsWith('#/landing') ||
+    currentHash.startsWith('#/journey')
   );
 
   const isBetaRestricted = adminSettings?.betaModeEnabled && user && !user.isSuperAdmin && isInvited === false;

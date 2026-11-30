@@ -3,7 +3,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import type { Plan } from '../../types';
 import { INDUSTRIES, KIOSK_POINTS, MODULE_GROUPS, PROBLEMS, VERSUS } from './content';
 import { planBadge, num, trialLabel } from './plans';
-import { startWithGoogle } from './Chrome';
+import { startFree } from './Chrome';
 
 /* ------------------------------------------------------------------ problems */
 export function Problems() {
@@ -335,7 +335,7 @@ export function FinalCta({ signedIn }: { signedIn: boolean }) {
         <h2 id="final-h" className="pl-display pl-h1" style={{ maxWidth: '12ch' }}>Pack the next job with nothing left to chance.</h2>
         {signedIn
           ? <a className="pl-btn pl-btn--primary" href="#/dashboard">Open your workspace</a>
-          : <button type="button" className="pl-btn pl-btn--primary" onClick={startWithGoogle}>Start free with Google</button>}
+          : <button type="button" className="pl-btn pl-btn--primary" onClick={startFree}>Start free</button>}
       </div>
     </section>
   );

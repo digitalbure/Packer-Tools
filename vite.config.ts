@@ -77,6 +77,9 @@ export default defineConfig(({mode}) => {
               if (id.includes('xlsx') || id.includes('papaparse')) {
                 return 'vendor-sheets';
               }
+              if (id.includes('/three/')) {
+                return 'vendor-three';
+              }
               if (id.includes('firebase')) {
                 return 'vendor-firebase';
               }

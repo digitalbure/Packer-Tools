@@ -14,6 +14,8 @@ import shareRouter from "./routes/share";
 import kioskRouter from "./routes/kiosk";
 import transfersRouter from "./routes/transfers";
 import frilensaRouter from "./routes/frilensa";
+import adminUsersRouter from "./routes/adminUsers";
+import invitesRouter from "./routes/invites";
 import { securityHeaders, rateLimit } from "./middleware/security";
 
 async function startServer() {
@@ -45,6 +47,8 @@ async function startServer() {
   app.use(kioskRouter);
   app.use(transfersRouter);
   app.use(frilensaRouter);
+  app.use(adminUsersRouter);
+  app.use(invitesRouter);
 
   // Vite development middleware vs Static Production bundle
   if (process.env.NODE_ENV !== "production") { // NOTE: set NODE_ENV=production in deployed environments

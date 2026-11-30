@@ -1,6 +1,6 @@
 # 🚀 Release Information & Production Build Guide
 
-## Current Application Version: `v6.29.0`
+## Current Application Version: `v6.36.1`
 **Status:** Stable Production Release  
 **Environment:** GCP Cloud Run Container (Vite Node Proxy)  
 **Database/Backend:** Google Firestore + Firebase Authentication
@@ -15,15 +15,84 @@ Below is the consolidated history of Packer Tools, tracing all production rollou
 
 ---
 
-### 🔗 Release: v6.29.0 (Connect Frilensa: Gear Into Invoicing, Bookings Into Draft Quotes)
-*Released on: November 13, 2026*
-Packer Tools now connects to Frilensa (frilensa.com), the invoicing, bookkeeping and tax app for the same hire businesses. Packer Tools stays in charge of the gear; Frilensa handles quotes, invoices, payments and tax.
-- **Profile → Frilensa (invoicing)**: "Connect Frilensa" signs the user in to their own Frilensa account (or lets them create one) and asks them to approve access. Standard OAuth with PKCE against Frilensa's sign-in; no shared keys. Disconnect revokes the access in Frilensa too.
-- **Send gear to Frilensa**: gear available for hire (or, if chosen, all gear) goes to Frilensa's Synced gear, with name, brand, model, serial number, quantity, day or week hire rate, replacement value, condition, status, kit contents (in-the-box items and items inside a kit) and upcoming booked dates, plus a link back to the item here. In Frilensa it becomes services for quotes and invoices, or marketplace listings. Sending again updates it; gear deleted here is marked removed there.
-- **Quote in Frilensa** on each gear booking in Listings: creates a draft quote in Frilensa with the hire per day (Packer's tax left out, since Frilensa adds the business's own VAT), delivery as its own line and the deposit noted, and finds the client by email or adds them. The quote number is shown on the booking. Nothing is sent to the client until the user sends it from Frilensa.
-- Tokens are kept server-side only (`frilensaConnections`, encrypted with the new `INTEGRATIONS_KEY`), with a lease so Frilensa's single-use refresh tokens are never used twice. New server-only Firestore rules for `frilensaConnections`, `frilensaOAuthStates` and `frilensaClients`.
-- Added `tests/frilensa-integration.mts` (34 checks: connecting, refresh, gear mapping and sync, removal, quotes, disconnecting) to `npm test`.
-- **Set before release**: `INTEGRATIONS_KEY` (a long random secret, never changed). `FRILENSA_URL` is optional.
+### ✉️ Release: v6.36.1 (Sender name)
+*Released on: November 30, 2026*
+Emails now come from "Packer Tools Team" instead of "Packer Tools Admin" (the email test) or plain "Packer Tools". Newsletters ("Newsletter") and kiosk receipts ("Kiosk") keep their own sender names. Addresses are unchanged.
+
+---
+
+### ✉️ Release: v6.36.0 (All Emails on the Branded Layout, Invite by Email)
+*Released on: November 30, 2026*
+- **Every email now uses the Packer Tools layout:** checkout and kiosk receipts, overdue and low-stock notices, admin alerts, newsletters, the generic notice, the contact-form message and the automated triggers. Tables, fact lists and callouts come from shared helpers in `server/emailBrand.ts`.
+- **Invite people by typing their email.** In Admin, Beta invitations: enter one or more addresses (comma, space or line separated, up to 25) and an optional personal note. Packer Tools adds each address to the beta list and emails a ready-made invitation that names who invited them, includes the note, the 3-month trial and three steps to start. If one address fails the others still send. Turn off "Email each person an invitation" to only authorize.
+- `POST /api/invites/beta` now accepts `emails` and `note` and adds unlisted addresses (admin only); the 5-minute resend throttle still applies per address.
+- Tests: `tests/invites.mts` (create-and-send cases), `tests/email-brand.mts` (14 checks).
+
+---
+
+### 🎨 Release: v6.35.0 (Branded Emails, Logo and Version Fix)
+*Released on: November 30, 2026*
+The email test showed a broken logo and an old version number, and the layouts did not look like Packer Tools. Now:
+- **Logo.** Emails use the hosted Packer Tools mark at packer.tools. Logos stored as `data:` images (which Gmail and Apple Mail block) or the old stock-photo placeholder are no longer used; a custom logo only applies if it is a public https URL.
+- **Version.** The email test reads the real app version instead of a hardcoded `v5.21.0`.
+- **New layout.** One shared branded layout (`server/emailBrand.ts`) for the email test, verification code, welcome, beta and organization invitations, and the set-password email: foam-black header with the logo, a tape-style label, one hazard-orange button, plain footer. Other notification emails (checkout receipt, overdue, low stock, newsletter, admin alert) keep their existing layouts and get the logo fix only.
+- Tests: `tests/email-brand.mts` (12 checks).
+
+---
+
+### ✉️ Release: v6.34.0 (Email Invites for Beta and Organizations)
+*Released on: November 29, 2026*
+Adding someone to the beta list or inviting them to an organization only saved a record; nothing was sent, so the admin had to message them separately. Now:
+- **Beta Program tab:** a checkbox (on by default) emails the sign-up link when you authorize an address, and each row on the list has a **Send invite** button to re-send.
+- **Organizations:** the invite dialog has an **Email them the invitation** checkbox (on by default), and each pending invitation has an **Email invite** button. The invitation screen text now says where the person will see it.
+- The email names the organization, role and inviter, tells them to use that exact address, and (for email/password sign-ups) to verify it first, since invitations only apply to verified addresses (v6.29.0).
+- **Safeguards** (`server/routes/invites.ts`, `server/admin/invites.ts`): recipient and organization come from the stored invitation, never the request; only an owner, admin or manager of the same organization (or a super admin) can email an org invitation, and beta invites are admin-only; the same invite can't be re-sent within 5 minutes; per-user hourly rate limit. If delivery fails, the invitation stays saved and the message says the email was not sent, and the throttle is released.
+- Needs working email (see Admin Settings, Emails and SMTP). `tests/invites.mts` (13 checks) is in `npm test`. Not exercised here: the screens (need a signed-in admin) and real delivery.
+
+### 👤 Release: v6.33.0 (Admin: Real Accounts for Manually Added Users, and Linking Old Ones)
+*Released on: November 29, 2026*
+- **"Add User Manually" now creates a real account.** It used to write a profile with a random `man-…` id and no login, so the person couldn't sign in, and when they later signed up they got a separate profile that didn't carry the role or plan the admin set. It now (server-side, `server/routes/adminUsers.ts`) creates a Firebase Auth account for the email, creates the profile under the real uid with the chosen role, plan, beta flag and organization, and **emails a one-time set-password link** (also verifies the email). No password is ever typed, shown or shared. If email isn't configured the admin is shown the link to pass on; "Forgot password" on the sign-in page also works for that address. Signing in with Google instead keeps the same account.
+- **Link manual users.** New button on the Users tab previews, then links old `man-…` profiles: when the same email has a **verified** account, the role, plan, beta flag and organization move onto the real profile (merged if it already exists, created if not) and the manual profile is removed. Emails with no account yet, or with an unverified one, are listed and left alone, so an unverified sign-up can't inherit an admin-assigned role.
+- Only a super admin can create another super admin or owner; every create and link is written to `adminAuditLogs`; creation is rate-limited.
+- `tests/admin-users.mts` (22 checks, Auth + Firestore emulators) is in `npm test`. Not exercised here: the admin screens themselves (they need a signed-in super admin) and real email delivery.
+
+### 🎬 Release: v6.32.0 (A 3D Scroll Journey at /journey)
+*Released on: November 29, 2026*
+A new public page, `/#/journey`, that shows how a job runs in Packer Tools as a scroll-driven 3D scene (three.js). A flight case holding the same sample kit as the landing-page hero starts closed, explodes apart, gets packed back from a list, tagged with tape labels, signed out at a kiosk tablet, taken on the road, and comes back with the missing item counted.
+- Seven chapters, each describing something the app does today (catalogue, packing lists with progress, Label Studio tags and QR codes, kiosk check-out, offline queue, return and the missing-item count). Everything shown is labelled as sample data; the kiosk line names the plan from live plan data, like the landing page.
+- Built from simple procedural shapes in the brand palette (concrete, foam, tape, hazard orange as the only signal colour). No 3D model files.
+- Scroll maps to one pure function, `poseAt(progress)` (`src/journey/timeline.ts`), covered by `tests/journey-timeline.mts` (15 checks, in `npm test`). Rendering is in `src/journey/scene.ts`.
+- **Lightweight for everyone else:** the page is lazy-loaded and three.js is its own 129 KB (gzipped) chunk, so the landing page and the rest of the app are unchanged. Rendering pauses when the page is off screen and GPU resources are released on leaving.
+- **Fallbacks:** with reduced-motion turned on or no WebGL, the page shows the illustrated case and the seven chapters as plain sections. On narrow screens the case moves up and the cards sit at the bottom.
+- Links: "Watch it in 3D" in the landing hero, "In 3D" in the header. The shared header gained a `variant="page"` so its links work off the home page, and the signed-out layout treats `/journey` like the landing page (no app navbar).
+- Not verified here: frame rate on real devices. In the preview browser (software-rendered) it ran at roughly 35 fps; please check it on a real laptop and phone.
+
+### 🎨 Release: v6.31.0 (Marketplace: On-Brand Redesign, Pass 3 — My Listings Console)
+*Released on: November 29, 2026*
+Last of the three marketplace passes. `ListingsModule.tsx` (`/listings`, the seller's console) moved from generic Tailwind (86 off-brand patterns) onto the shared `.mk-*` / `.bk-*` brand system:
+- Plan-locked screen, header, tab bar, stat tiles, listing cards, client bookings, the booking calendar (booked days are outlined in hazard orange), reservations ledger, booking links, conditions, and settings all rebuilt. The three dialogs (new listing, edit offer, reserve gear) now share one dialog shell and one field component instead of ~850 lines of repeated markup, and the pickup/drop-off fields (duplicated in two dialogs) are one `RouteFields` component.
+- **Copy:** removed ALL-CAPS labels, the ✓/○ symbols, exclamation marks and jargon ("Double-Pipeline Integration model", "Clear Received E-Payment", "Lock logs"). "Clear Received E-Payment" implied Packer Tools handles payment; it now reads "Mark payment received". Toasts are plain ("Listing created.", "Reservation cancelled. The dates are free again."). An invented fallback email (`no-email@unbooked.com`) is now "No email given".
+- **Booking links** now use the app's real address form (`/#/gear/:id?book=true`), which also jumps straight to the booking form (see v6.28.0).
+- No behaviour changes: all listing, booking, reservation and condition logic is untouched.
+- This completes the marketplace brand work: Marketplace (v6.28.0), seller storefronts (v6.30.0), My Listings (this release). `MarketplaceView.tsx` was already on-brand.
+
+### 🎨 Release: v6.30.0 (Marketplace: On-Brand Redesign, Pass 2 — Seller Storefronts)
+*Released on: November 29, 2026*
+`ShopPage.tsx` (the public seller storefront at `/shop/:uid`) rebuilt on the same `.mk-*` brand system as the rest of the marketplace, and a few real defects fixed on the way:
+- **Removed the "Verified Store" badge.** Every seller got it; nothing checked anything. Per the copy standard, nothing is claimed that isn't built.
+- **Listing links work.** "View Details" went to `/marketplace/view/:id`, a route that doesn't exist; cards now open `/marketplace/:id`.
+- **WhatsApp message is readable.** The prefilled text had a double-encoded `%2520`; now built with `encodeURIComponent`.
+- Dropped invented fallbacks: "Elite Gear Hub" as a shop name, "Direct checkout available", and "Member since 2026" when no date exists. Missing contact details say "Not provided" instead of an empty `mailto:`, and the contact dialog says so when a seller added none.
+- Listings use the same card as the marketplace grid, with a Rent/Buy filter in the same control; the contact dialog uses the shared `.mk-modal__*` dialog.
+- Remaining: `ListingsModule.tsx` (the "my listings" console) is still on generic styling — the last marketplace pass.
+
+### 🔐 Release: v6.29.0 (Sign In and Register With Email)
+*Released on: November 29, 2026*
+Sign-in was Google-only everywhere (the only email/password code was a small guest form on the listing page). Now:
+- **One sign-in dialog** (`src/components/auth/SignInModal.tsx`) with Continue with Google, or email + password: sign in, create account, and "Forgot password". Every Sign in / Start free button (navbar, landing, pricing, kiosk, marketplace, auth gate) opens it. New accounts get a verification email; people can use the app straight away, and a small banner offers to resend the link until they verify. The Google Chat connection in Organizations still uses Google directly (it needs Google's chat permissions).
+- **Security fix that has to ship with this:** several things granted access by matching the signed-in email with no check that the address was verified — beta invitations (Enterprise trial), organization invitations, bookings made under an email, and inventories shared by email. That was safe while only Google accounts existed (Google emails are always verified), but with email sign-up anyone could register someone else's address and inherit those. Beta/guest invites in `AuthProvider.tsx` and the matching Firestore rules (`betaInvitations`, `invitations`, `gearBookings`, inventory collaborators) now require a verified email.
+- Friendly error messages for the common failures (wrong password, existing account, weak password, too many attempts).
+- Added `tests/email-verified-rules-e2e.mts` (8 checks: an unverified address is denied all four, the same account is allowed once verified). The existing beta-invitation and inventory rules tests now verify their test users first. `npm run test:rules`: 67 checks across 10 files.
 
 ### 🎨 Release: v6.28.0 (Marketplace: On-Brand Redesign, Pass 1 — Marketplace.tsx)
 *Released on: September 29, 2026*

@@ -1,6 +1,7 @@
+import { openSignIn } from '../components/auth/openSignIn';
 import React, { useState, useEffect } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { db, signInWithGoogle } from '../firebase';
+import { db } from '../firebase';
 import { AdminSettings, Plan, UserProfile } from '../types';
 import { motion } from 'motion/react';
 import { Check, HelpCircle, ArrowLeft, ShieldCheck, Mail, RefreshCw, Sparkles, CreditCard, ExternalLink, HelpCircle as QuestionIcon } from 'lucide-react';
@@ -113,7 +114,7 @@ export default function PricesPage({ user, onUpdateUser, adminSettings }: Prices
     if (plan.id === 'free') {
       if (!user) {
         toast.info("Please login first to activate your Free Starter plan.");
-        signInWithGoogle();
+        openSignIn();
         return;
       }
       toast.success("You are on the Free plan. Explore your workspace!");
@@ -123,7 +124,7 @@ export default function PricesPage({ user, onUpdateUser, adminSettings }: Prices
 
     if (!user) {
       toast.info("Please sign in to select a plan & complete secure checkout.");
-      signInWithGoogle();
+      openSignIn();
       return;
     }
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { signInWithGoogle } from '../../firebase';
+import { openSignIn } from '../auth/openSignIn';
 import PackerLogo from '../PackerLogo';
 import { APP_VERSION } from '../../version';
 
@@ -16,12 +16,21 @@ export function jumpToSection(e: React.MouseEvent<HTMLAnchorElement>, id: string
   (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open');
 }
 
-export function startWithGoogle() {
-  signInWithGoogle().catch(() => undefined); // errors surface in the app's own auth handling
+export function startFree() {
+  openSignIn('register');
 }
+
+/** Links for pages other than the home page, where in-page #sections do not exist. */
+const PAGE_NAV: [string, string][] = [
+  ['#/', 'Overview'],
+  ['#/journey', 'In 3D'],
+  ['#/pricing', 'Plans'],
+  ['#/help', 'Help'],
+];
 
 const NAV: [string, string][] = [
   ['#how', 'How it runs'],
+  ['#/journey', 'In 3D'],
   ['#kiosk', 'Kiosk'],
   ['#modules', 'Modules'],
   ['#who', 'Who it is for'],
@@ -29,7 +38,9 @@ const NAV: [string, string][] = [
   ['#faq', 'FAQ'],
 ];
 
-export function SiteHeader({ signedIn, onMarketplace }: { signedIn: boolean; onMarketplace?: () => void }) {
+export function SiteHeader({ signedIn, onMarketplace, variant = 'home' }: { signedIn: boolean; onMarketplace?: () => void; variant?: 'home' | 'page' }) {
+  const links = variant === 'page' ? PAGE_NAV : NAV;
+  const onLink = (href: string) => (e: React.MouseEvent<HTMLAnchorElement>) => { if (!href.startsWith('#/')) jumpToSection(e, href.slice(1)); };
   return (
     <header className="pl-header">
       <div className="pl-wrap pl-header__bar">
@@ -38,19 +49,19 @@ export function SiteHeader({ signedIn, onMarketplace }: { signedIn: boolean; onM
           <span>Packer Tools</span>
         </a>
         <nav className="pl-nav" aria-label="Sections">
-          {NAV.map(([href, label]) => <a key={href} href={href} onClick={e => jumpToSection(e, href.slice(1))}>{label}</a>)}
+          {links.map(([href, label]) => <a key={href} href={href} onClick={onLink(href)}>{label}</a>)}
           {onMarketplace && <a href="#/marketplace" onClick={(e) => { e.preventDefault(); onMarketplace(); }}>Marketplace</a>}
         </nav>
         <div className="pl-header__cta">
           {signedIn ? (
             <a className="pl-btn pl-btn--primary pl-btn--small" href="#/dashboard">Open your workspace</a>
           ) : (
-            <button type="button" className="pl-btn pl-btn--primary pl-btn--small" onClick={startWithGoogle}>Start free</button>
+            <button type="button" className="pl-btn pl-btn--primary pl-btn--small" onClick={startFree}>Start free</button>
           )}
           <details className="pl-menu">
             <summary aria-label="Open menu">Menu</summary>
             <div className="pl-menu__panel">
-              {NAV.map(([href, label]) => <a key={href} href={href} onClick={e => jumpToSection(e, href.slice(1))}>{label}</a>)}
+              {links.map(([href, label]) => <a key={href} href={href} onClick={onLink(href)}>{label}</a>)}
               {onMarketplace && <a href="#/marketplace" onClick={(e) => { e.preventDefault(); onMarketplace(); }}>Marketplace</a>}
             </div>
           </details>

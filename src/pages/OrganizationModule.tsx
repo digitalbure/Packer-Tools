@@ -48,6 +48,7 @@ import { collection, query, where, onSnapshot, doc, addDoc, updateDoc, deleteDoc
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { UserProfile, Organization, Department, Team, UserRole, Terminal, AdminSettings } from '../types';
 import { toast } from 'sonner';
+import { authenticatedFetch } from '../lib/api';
 import { isFeatureEnabled } from '../lib/featureUtils';
 import { kioskApi, KioskApiError } from '../lib/kioskApi';
 import { compressImage } from '../lib/imageUtils';
@@ -157,6 +158,28 @@ const OrganizationModule: React.FC<OrganizationModuleProps> = ({ user, adminSett
   // Invitation States
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteSendEmail, setInviteSendEmail] = useState(true);
+  const [emailingInviteId, setEmailingInviteId] = useState<string | null>(null);
+
+  const emailInvitation = async (invitationId: string, emailLabel: string, quiet = false): Promise<boolean> => {
+    setEmailingInviteId(invitationId);
+    try {
+      const res = await authenticatedFetch('/api/invites/org', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ invitationId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'The email could not be sent.');
+      toast.success(quiet ? `Invited ${emailLabel} and emailed them.` : `Invitation emailed to ${emailLabel}.`);
+      return true;
+    } catch (e: any) {
+      toast.error(quiet ? `Invitation saved for ${emailLabel}, but the email was not sent: ${e.message}` : e.message);
+      return false;
+    } finally {
+      setEmailingInviteId(null);
+    }
+  };
   const [inviteRole, setInviteRole] = useState<'admin' | 'manager' | 'technician' | 'viewer'>('technician');
   const [inviteDeptId, setInviteDeptId] = useState('');
   const [inviteTeamId, setInviteTeamId] = useState('');
@@ -233,8 +256,12 @@ const OrganizationModule: React.FC<OrganizationModuleProps> = ({ user, adminSett
         createdAt: new Date().toISOString()
       };
 
-      await addDoc(collection(db, 'invitations'), inviteData);
-      toast.success(`Successfully invited ${emailLower}!`);
+      const inviteRef = await addDoc(collection(db, 'invitations'), inviteData);
+      if (inviteSendEmail) {
+        await emailInvitation(inviteRef.id, emailLower, true);
+      } else {
+        toast.success(`Invited ${emailLower}. They will see it when they sign in with that email.`);
+      }
       
       // reset forms
       setInviteEmail('');
@@ -3393,6 +3420,14 @@ const OrganizationModule: React.FC<OrganizationModuleProps> = ({ user, adminSett
                           Role: <span className="text-neutral-600">{invite.role}</span> • Dept: <span className="text-neutral-600">{invite.deptName || 'Direct'}</span> • Team: <span className="text-neutral-600">{invite.teamName || 'None'}</span>
                         </span>
                       </div>
+                      <button
+                        type="button"
+                        disabled={emailingInviteId === invite.id}
+                        onClick={() => emailInvitation(invite.id, invite.email)}
+                        className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-white rounded-xl font-bold text-[10px] uppercase tracking-widest transition disabled:opacity-50"
+                      >
+                        {emailingInviteId === invite.id ? 'Sending...' : 'Email invite'}
+                      </button>
                       <button 
                         type="button"
                         onClick={() => handleRevokeInvite(invite.id)}
@@ -4202,8 +4237,13 @@ const OrganizationModule: React.FC<OrganizationModuleProps> = ({ user, adminSett
                   </div>
                 )}
 
+                <label className="flex items-center gap-2 text-xs text-neutral-600 font-semibold cursor-pointer select-none">
+                  <input type="checkbox" checked={inviteSendEmail} onChange={(e) => setInviteSendEmail(e.target.checked)} className="h-4 w-4" />
+                  <span>Email them the invitation</span>
+                </label>
+
                 <p className="text-[9px] text-neutral-400 uppercase tracking-tight font-bold italic">
-                  * Invited members will automatically synchronize setup and join keys when they accept the incoming card.
+                  * The invitation appears under Organizations when they sign in with this email address.
                 </p>
 
                 <div className="pt-4 flex gap-3">
