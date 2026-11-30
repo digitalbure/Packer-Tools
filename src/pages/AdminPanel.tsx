@@ -182,6 +182,32 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
   const [newInviteEmail, setNewInviteEmail] = useState('');
   const [emailBetaInvite, setEmailBetaInvite] = useState(true);
   const [sendingBetaInvite, setSendingBetaInvite] = useState<string | null>(null);
+  const [resendingUid, setResendingUid] = useState<string | null>(null);
+  // Emails the person a fresh one-time set-password link; if the email can't be sent, shows the link to copy.
+  const handleResendSetPassword = async (u: UserProfile) => {
+    if (!u?.uid || resendingUid) return;
+    const label = u.email || u.displayName || u.uid;
+    if (!window.confirm(`Email ${label} a new set-password link?`)) return;
+    setResendingUid(u.uid);
+    try {
+      const res = await authenticatedFetch('/api/admin/users/resend-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid: u.uid }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'The link could not be sent.');
+      if (data.emailSent) toast.success(`A set-password link was emailed to ${data.email}.`);
+      else {
+        toast.error('The email could not be sent. Copy the link and send it yourself.');
+        setCreatedUserResult({ email: data.email, link: data.link, error: data.emailError });
+      }
+    } catch (e: any) {
+      toast.error(e.message || 'The link could not be sent.');
+    } finally {
+      setResendingUid(null);
+    }
+  };
   const [deletingUid, setDeletingUid] = useState<string | null>(null);
   // Deletes a user's login, profile and everything stored under it. The server refuses yourself and other super admins.
   const handleDeleteUserAccount = async (u: UserProfile) => {
@@ -5395,7 +5421,13 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
                         >
                           <ShoppingBag size={16} />
                         </button>
-                        <button className="p-2 text-neutral-400 hover:text-primary transition rounded-lg hover:bg-neutral-100">
+                        <button
+                          onClick={() => handleResendSetPassword(u)}
+                          disabled={resendingUid === u.uid}
+                          title="Email a set-password link"
+                          aria-label={`Email a set-password link to ${u.email || u.displayName || 'user'}`}
+                          className="p-2 text-neutral-400 hover:text-primary transition rounded-lg hover:bg-neutral-100 disabled:opacity-40"
+                        >
                           <Mail size={16} />
                         </button>
                         <button
@@ -5441,7 +5473,12 @@ export default function AdminPanel({ user, onMenuClick }: { user: UserProfile, o
                     >
                       <ShoppingBag size={16}/>
                     </button>
-                    <button className="p-3 bg-neutral-50 text-neutral-400 rounded-xl"><Mail size={16}/></button>
+                    <button
+                      onClick={() => handleResendSetPassword(u)}
+                      disabled={resendingUid === u.uid}
+                      aria-label={`Email a set-password link to ${u.email || u.displayName || 'user'}`}
+                      className="p-3 bg-neutral-50 text-neutral-400 rounded-xl disabled:opacity-40"
+                    ><Mail size={16}/></button>
                     <button
                       onClick={() => handleDeleteUserAccount(u)}
                       disabled={deletingUid === u.uid || u.uid === user.uid}

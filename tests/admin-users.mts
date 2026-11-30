@@ -1,6 +1,6 @@
 /** Admin-created accounts and linking of manually added ("man-…") profiles. Auth + Firestore emulators, Admin SDK. */
 import { admin, dbAdmin } from "../server/firebaseAdmin";
-import { AdminUserError, applyOrphanLinks, createManagedUser, deleteManagedUser, findOrphans } from "../server/admin/userAccounts";
+import { AdminUserError, applyOrphanLinks, createManagedUser, deleteManagedUser, findOrphans, prepareSetPasswordLink } from "../server/admin/userAccounts";
 
 let pass = 0, failed = 0;
 const check = (name: string, cond: boolean, extra = "") => { cond ? pass++ : failed++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${cond ? "" : "  <- " + extra}`); };
@@ -55,6 +55,17 @@ check("linked manual profiles are removed", !(await dbAdmin.collection("users").
 check("skipped manual profiles are left untouched", (await dbAdmin.collection("users").doc("man-ccc").get()).exists && (await dbAdmin.collection("users").doc("man-ddd").get()).exists);
 const unv = (await dbAdmin.collection("users").doc("man-ddd").get()).data()!;
 check("the unverified owner's super-admin flag did not transfer", unv.isSuperAdmin === true && !(await dbAdmin.collection("users").doc((await auth.getUserByEmail("unverified@orph.dev")).uid).get()).exists);
+
+// ---- resend the set-password link ----
+const T = Date.parse("2026-12-01T10:00:00Z");
+const rl = await prepareSetPasswordLink(auth, dbAdmin, created.uid, "super1", "https://packer.tools/", T);
+check("resend: returns a fresh link for the user's own email and name", rl.email === "ana@created.dev" && rl.link.length > 20 && rl.name === "Ana Ravu" && rl.link !== created.link);
+check("resend: a repeat within 2 minutes is throttled (429)", await rejects(prepareSetPasswordLink(auth, dbAdmin, created.uid, "super1", "https://packer.tools/", T + 60_000), 429));
+check("resend: allowed again after 2 minutes", (await prepareSetPasswordLink(auth, dbAdmin, created.uid, "super1", "https://packer.tools/", T + 3 * 60_000)).email === "ana@created.dev");
+await dbAdmin.collection("users").doc("man-nologin").set({ uid: "man-nologin", email: "nologin@x.dev", displayName: "No Login" });
+check("resend: a profile with no login is refused with guidance (409)", await rejects(prepareSetPasswordLink(auth, dbAdmin, "man-nologin", "super1", "https://packer.tools/", T), 409));
+check("resend: an unknown user is a 404 and a bad id a 400", await rejects(prepareSetPasswordLink(auth, dbAdmin, "ghost-id", "super1", "https://packer.tools/", T), 404) && await rejects(prepareSetPasswordLink(auth, dbAdmin, "a/b", "super1", "https://packer.tools/", T), 400));
+check("resend: is written to the admin audit log", (await dbAdmin.collection("adminAuditLogs").where("action", "==", "admin.resend_set_password").get()).size === 2);
 
 // ---- delete ----
 const delMe = await createManagedUser(auth, dbAdmin, { displayName: "Del Me", email: "delme@created.dev" }, "super1", true, "https://packer.tools/");

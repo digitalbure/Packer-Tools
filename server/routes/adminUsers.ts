@@ -4,7 +4,7 @@ import { authenticateUser } from "../middleware/auth";
 import { rateLimit, requireAdmin, escapeHtml } from "../middleware/security";
 import { brandedEmail, emailParagraph } from "../emailBrand";
 import { dispatchEmailPayload, safeFrom } from "./email";
-import { AdminUserError, applyOrphanLinks, callerIsSuperAdmin, createManagedUser, deleteManagedUser, findOrphans } from "../admin/userAccounts";
+import { AdminUserError, applyOrphanLinks, callerIsSuperAdmin, createManagedUser, deleteManagedUser, findOrphans, prepareSetPasswordLink } from "../admin/userAccounts";
 
 /**
  * Admin user management. Runs server-side with the Admin SDK because creating another person's login
@@ -51,6 +51,20 @@ router.post(
     const emailSent = sent?.success === true && !sent?.simulated;
     // If email is not configured, hand the link to the admin (who is allowed to create the account) to pass on.
     res.json({ uid, emailSent, emailError: emailSent ? undefined : (sent?.error || sent?.notice || "The email was not sent."), link: emailSent ? undefined : link });
+  })
+);
+
+router.post(
+  "/api/admin/users/resend-link",
+  authenticateUser,
+  requireAdmin,
+  rateLimit("admin-user-resend", 60, 60 * 60 * 1000),
+  wrap(async (req, res) => {
+    const r = await prepareSetPasswordLink(admin.auth(), dbAdmin, String(req.body?.uid || ""), req.user.uid, appUrl());
+    const sent = await dispatchEmailPayload(r.email, "Set your Packer Tools password", passwordLinkEmail(r.name, r.link), safeFrom("Packer Tools Team", "no-reply@packer.tools"), "Packer Tools");
+    const emailSent = sent?.success === true && !sent?.simulated;
+    // If the email can't be sent, the admin gets the link to pass on themselves.
+    res.json({ email: r.email, emailSent, emailError: emailSent ? undefined : (sent?.error || sent?.notice || "The email was not sent."), link: emailSent ? undefined : r.link });
   })
 );
 

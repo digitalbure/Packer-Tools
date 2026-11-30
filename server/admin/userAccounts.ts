@@ -186,3 +186,31 @@ export async function deleteManagedUser(auth: Auth, db: Firestore, targetUid: st
   console.log(`[AdminUsers] ${actorUid} deleted user ${uid} (${email})`);
   return { uid, email, deletedLogin: !!authUser };
 }
+
+const RESEND_THROTTLE_MS = 2 * 60 * 1000;
+
+export interface ResendResult { uid: string; email: string; name: string; link: string }
+
+/**
+ * A fresh one-time set-password link for a user who has a login. Refused when they have none (profiles added by
+ * hand before accounts were real) and when one was sent in the last two minutes.
+ */
+export async function prepareSetPasswordLink(auth: Auth, db: Firestore, targetUid: string, actorUid: string, continueUrl: string, now = Date.now()): Promise<ResendResult> {
+  const uid = String(targetUid || "").trim();
+  if (!uid || uid.length > 200 || uid.includes("/")) throw new AdminUserError(400, "Choose a user.");
+  const ref = db.collection("users").doc(uid);
+  const snap = await ref.get();
+  let authUser: { email?: string; displayName?: string } | null = null;
+  try { authUser = await auth.getUser(uid); } catch (e: any) { if (e?.code !== "auth/user-not-found") throw e; }
+  if (!snap.exists && !authUser) throw new AdminUserError(404, "That user no longer exists.");
+  if (!authUser) throw new AdminUserError(409, "This person has no login yet. Ask them to sign up at packer.tools with the same email, then use Link manual users.");
+  const email = String(authUser.email || snap.data()?.email || "").trim().toLowerCase();
+  if (!email) throw new AdminUserError(409, "This person has no email address.");
+  const last = Date.parse(String(snap.data()?.setPasswordEmailedAt || ""));
+  if (Number.isFinite(last) && now - last < RESEND_THROTTLE_MS) throw new AdminUserError(429, "A link was sent a moment ago. Try again in a couple of minutes.");
+
+  const link = await resetLink(auth, email, continueUrl);
+  await ref.set({ setPasswordEmailedAt: new Date(now).toISOString() }, { merge: true });
+  await db.collection("adminAuditLogs").add({ actorUid, action: "admin.resend_set_password", targetUid: uid, at: new Date(now).toISOString(), after: { email } });
+  return { uid, email, name: String(snap.data()?.displayName || authUser.displayName || email), link };
+}

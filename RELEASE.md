@@ -1,6 +1,6 @@
 # 🚀 Release Information & Production Build Guide
 
-## Current Application Version: `v6.36.2`
+## Current Application Version: `v6.36.3`
 **Status:** Stable Production Release  
 **Environment:** GCP Cloud Run Container (Vite Node Proxy)  
 **Database/Backend:** Google Firestore + Firebase Authentication
@@ -12,6 +12,15 @@ This document provides complete instructions on how to build, run, and tag this 
 ## 📦 Complete Stable Release & Version History
 
 Below is the consolidated history of Packer Tools, tracing all production rollouts back to the original container deployment.
+
+---
+
+### ✉️ Release: v6.36.3 (Resend the Set-Password Link)
+*Released on: December 1, 2026*
+The Mail button on each row of Admin → Manage Users had no action. It now emails that person a fresh one-time set-password link, after a confirmation.
+- If the email can't be sent, the same dialog used for new users shows the link to copy and send yourself.
+- People with no login yet (profiles added by hand) are refused with guidance: ask them to sign up with the same email, then use Link manual users. A repeat within 2 minutes is refused. Each send is written to the admin audit log.
+- New `POST /api/admin/users/resend-link`; `prepareSetPasswordLink` in `server/admin/userAccounts.ts`. Tests: 6 new checks in `tests/admin-users.mts` (35 in all).
 
 ---
 
