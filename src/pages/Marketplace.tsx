@@ -10,7 +10,8 @@ const triggerHaptic = () => {
 import { UserProfile, AdminSettings } from '../types';
 import { useAuth } from '../providers/AuthProvider';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { collection, query, where, onSnapshot, doc, updateDoc, addDoc, getDocs } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc, updateDoc, addDoc, setDoc, getDocs } from 'firebase/firestore';
+import { checkRentalWithFrilensa, FrilensaApiError } from '../lib/frilensa';
 import PackerLogo from '../components/PackerLogo';
 import { computeDeposit } from '../booking/depositPolicy';
 import '../booking/booking.css';
@@ -597,6 +598,12 @@ export default function Marketplace({ user, adminSettings }: MarketplaceProps = 
         return;
       }
 
+      // If the owner uses Frilensa, it checks the dates first (before anything is held); the booking id is the reference both sides use.
+      const bookingRef = doc(collection(db, 'gearBookings'));
+      if (!selectedProduct.isUserListing && !selectedProduct.isSale && selectedProduct.ownerId) {
+        await checkRentalWithFrilensa({ ownerId: selectedProduct.ownerId, gearId: String(selectedProduct.id), reference: bookingRef.id, startDate: rentStartDate, endDate: rentEndDate, name: user.displayName || user.email.split('@')[0], email: user.email, phone: (user as any)?.phone || '' });
+      }
+
       if (selectedProduct.isUserListing) {
         // Real update to user packing list document to reflect the booking!
         const listRef = doc(db, 'packingLists', selectedProduct.id);
@@ -646,12 +653,13 @@ export default function Marketplace({ user, adminSettings }: MarketplaceProps = 
         } : null
       };
       
-      await addDoc(collection(db, 'gearBookings'), bookingData);
+      await setDoc(bookingRef, bookingData);
 
       toast.success(`Booking request sent. Estimated total: ${currencySymbol}${taxAndTotal.totalQuote.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
     } catch (error) {
       console.error("Error creating synced booking:", error);
-      toast.error("Failed to complete marketplace booking sync.");
+      // Frilensa's own words when it refuses the dates.
+      toast.error(error instanceof FrilensaApiError ? error.message : "Failed to complete marketplace booking sync.");
     } finally {
       setIsBookingModalOpen(false);
       setSelectedProduct(null);

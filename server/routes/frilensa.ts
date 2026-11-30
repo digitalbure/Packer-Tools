@@ -3,13 +3,18 @@ import { dbAdmin } from "../firebaseAdmin";
 import { authenticateUser } from "../middleware/auth";
 import { rateLimit } from "../middleware/security";
 import {
-  FRILENSA_URL, FrilensaError, api, createQuoteForBooking, disconnect, finishConnect, getConnection, startConnect, syncGear, type Fetch
+  FRILENSA_URL, FrilensaError, SIGNUP_MESSAGES, api, createQuoteForBooking, disconnect, finishConnect, getConnection, handleWebhook, redirectUriFor,
+  requestRental, setWebhookSecret, startConnect, syncGear, syncGearChanges, type Fetch
 } from "../integrations/frilensa";
 
 /**
  * Frilensa connection (invoicing and bookkeeping). See server/integrations/frilensa.ts.
  *   POST /api/integrations/frilensa/connect     start connecting (returns the Frilensa page to open)
- *   GET  /api/integrations/frilensa/callback    Frilensa sends the user back here (checked by the one-time state)
+ *   GET  /api/frilensa/callback                 Frilensa sends the user back here (checked by the one-time state)
+ *   POST /api/frilensa/webhook/:id              signed deliveries from Frilensa (raw body; mounted before the JSON parser)
+ *   PUT  /api/integrations/frilensa/webhook     save the signing secret; returns the endpoint to give Frilensa
+ *   POST /api/integrations/frilensa/gear-changes  send or remove gear that just changed
+ *   POST /api/public/frilensa/rental-request    ask the owner's Frilensa about a rental before the gear is held
  *   GET  /api/integrations/frilensa             connection status
  *   PATCH /api/integrations/frilensa            settings (which gear to send)
  *   POST /api/integrations/frilensa/sync        send gear now
@@ -25,13 +30,14 @@ function origin(req: express.Request) {
   const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
   return `${local ? req.protocol : "https"}://${host}`;
 }
-const callbackUrl = (req: express.Request) => `${origin(req)}/api/integrations/frilensa/callback`;
+const callbackUrl = (req: express.Request) => redirectUriFor(origin(req));
 
 const wrap = (fn: (req: any, res: express.Response) => Promise<any>) => async (req: any, res: express.Response) => {
   try {
     await fn(req, res);
   } catch (e: any) {
-    if (e instanceof FrilensaError) return res.status(e.status).json({ error: e.message });
+    // Plan limits (402) keep their fields (limit, max, used, upgrade) so the app can show Frilensa's own message.
+    if (e instanceof FrilensaError) return res.status(e.status).json({ error: e.message, ...(e.details || {}) });
     console.error("[Frilensa]", req.method, req.path, e.message);
     return res.status(502).json({ error: "Frilensa couldn't be reached. Try again in a minute." });
   }
@@ -44,14 +50,17 @@ router.post("/api/integrations/frilensa/connect", authenticateUser, limit, wrap(
 }));
 
 // No Firebase sign-in on a browser redirect: the one-time state (saved when the user started) says who it is.
-router.get("/api/integrations/frilensa/callback", rateLimit("frilensa-callback", 30, 15 * 60 * 1000, r => r.ip || "unknown"), async (req, res) => {
+const callback: express.RequestHandler = async (req, res) => {
   const back = (path: string, params: Record<string, string>) => {
     const u = new URL(path, origin(req));
     Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
     res.redirect(302, u.pathname + u.search);
   };
-  const { code, state, error } = req.query as Record<string, string>;
-  if (error || !code || !state) return back("/profile", { tab: "frilensa", frilensa: error === "access_denied" ? "denied" : "failed" });
+  const { code, state, error, error_description } = req.query as Record<string, string>;
+  if (error || !code || !state) {
+    const reason = error === "access_denied" ? (SIGNUP_MESSAGES[error_description] ? error_description : "denied") : "failed";
+    return back("/profile", { tab: "frilensa", frilensa: reason });
+  }
   try {
     const done = await finishConnect(dbAdmin, fetchFn, state, code);
     const target = done.returnTo.startsWith("/") && !done.returnTo.startsWith("//") ? done.returnTo : "/profile?tab=frilensa";
@@ -62,7 +71,10 @@ router.get("/api/integrations/frilensa/callback", rateLimit("frilensa-callback",
     console.error("[Frilensa] callback", e.message);
     back("/profile", { tab: "frilensa", frilensa: "failed" });
   }
-});
+};
+const callbackLimit = rateLimit("frilensa-callback", 30, 15 * 60 * 1000, r => r.ip || "unknown");
+router.get("/api/frilensa/callback", callbackLimit, callback);
+router.get("/api/integrations/frilensa/callback", callbackLimit, callback); // the address used before v6.37.0
 
 router.get("/api/integrations/frilensa", authenticateUser, limit, wrap(async (req, res) => {
   const conn = await getConnection(dbAdmin, req.user.uid);
@@ -80,7 +92,8 @@ router.get("/api/integrations/frilensa", authenticateUser, limit, wrap(async (re
   }
   res.json({
     connected: true, frilensaUrl: FRILENSA_URL, connectedAt: conn.connectedAt, canCreateDrafts: conn.scope.includes("draft"),
-    gearScope: conn.gearScope, lastSync: conn.lastSync || null, account: account || null
+    gearScope: conn.gearScope, lastSync: conn.lastSync || null, account: account || null,
+    webhook: { configured: !!conn.webhookSecret, url: conn.webhookId ? `${origin(req)}/api/frilensa/webhook/${conn.webhookId}` : null }
   });
 }));
 
@@ -97,10 +110,32 @@ router.post("/api/integrations/frilensa/sync", authenticateUser, rateLimit("fril
   res.json({ ok: true, lastSync });
 }));
 
+const ids = (v: unknown) => (Array.isArray(v) ? v : []).map(x => String(x)).filter(x => x && x.length <= 200).slice(0, 50);
+router.post("/api/integrations/frilensa/gear-changes", authenticateUser, rateLimit("frilensa-gear", 120, 10 * 60 * 1000), wrap(async (req, res) => {
+  const out = await syncGearChanges(dbAdmin, fetchFn, req.user.uid, origin(req), ids(req.body?.upserts), ids(req.body?.removes));
+  res.json({ ok: true, ...out });
+}));
+
+router.put("/api/integrations/frilensa/webhook", authenticateUser, limit, wrap(async (req, res) => {
+  const { webhookId } = await setWebhookSecret(dbAdmin, req.user.uid, String(req.body?.secret || ""));
+  res.json({ ok: true, url: `${origin(req)}/api/frilensa/webhook/${webhookId}` });
+}));
+
+// Anyone can ask for a rental; the owner's connection and gear are looked up here, never taken from the request.
+router.post("/api/public/frilensa/rental-request", rateLimit("frilensa-rental", 10, 10 * 60 * 1000, r => r.ip || "unknown"), wrap(async (req, res) => {
+  const b = req.body || {};
+  const out = await requestRental(dbAdmin, fetchFn, {
+    ownerId: String(b.ownerId || ""), gearId: String(b.gearId || ""), reference: String(b.reference || ""),
+    startDate: String(b.startDate || ""), endDate: String(b.endDate || ""), name: String(b.name || ""), email: String(b.email || ""),
+    phone: b.phone ? String(b.phone) : undefined, message: b.message ? String(b.message) : undefined
+  }, origin(req));
+  res.json(out);
+}));
+
 router.post("/api/integrations/frilensa/quote", authenticateUser, rateLimit("frilensa-quote", 30, 10 * 60 * 1000), wrap(async (req, res) => {
   const bookingId = String(req.body?.bookingId || "");
   if (!bookingId) throw new FrilensaError(400, "Choose a booking.");
-  const quote = await createQuoteForBooking(dbAdmin, fetchFn, req.user.uid, bookingId);
+  const quote = await createQuoteForBooking(dbAdmin, fetchFn, req.user.uid, bookingId, origin(req));
   res.json({ ok: true, quote });
 }));
 
@@ -108,5 +143,20 @@ router.delete("/api/integrations/frilensa", authenticateUser, limit, wrap(async 
   await disconnect(dbAdmin, fetchFn, req.user.uid);
   res.json({ ok: true });
 }));
+
+/** The signed webhook. It needs the raw body, so server/index.ts mounts it before the JSON parser. */
+export const frilensaWebhook: express.RequestHandler = async (req, res) => {
+  try {
+    const raw = Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "";
+    const out = await handleWebhook(dbAdmin, fetchFn, req.params.id, raw, {
+      "frilensa-signature": req.header("frilensa-signature"), "frilensa-delivery": req.header("frilensa-delivery"), "frilensa-event": req.header("frilensa-event")
+    }, origin(req));
+    res.status(200).json(out);
+  } catch (e: any) {
+    if (e instanceof FrilensaError) return res.status(e.status).json({ error: e.message });
+    console.error("[Frilensa] webhook", e.message);
+    res.status(500).json({ error: "Could not process this delivery." }); // Frilensa retries
+  }
+};
 
 export default router;

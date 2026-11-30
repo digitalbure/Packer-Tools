@@ -29,7 +29,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { quoteInFrilensa } from '../lib/frilensa';
+import { quoteInFrilensa, frilensaStageLabel } from '../lib/frilensa';
 import { isFeatureEnabled } from '../lib/featureUtils';
 import '../booking/booking.css';
 import '../marketplace/brand.css';
@@ -140,7 +140,7 @@ export default function ListingsModule({ user, adminSettings }: ListingsModulePr
     setQuotingBookingId(bookingId);
     try {
       const quote = await quoteInFrilensa(bookingId);
-      toast.success(`Draft quote ${quote.number} created in Frilensa. Check it and send it from Frilensa.`);
+      toast.success(`Draft quote ${quote.number} created in Frilensa. Check it and send it from Frilensa.`, quote.appUrl ? { action: { label: 'Review and send', onClick: () => window.open(quote.appUrl, '_blank', 'noopener,noreferrer') } } : undefined);
     } catch (err: any) {
       const notConnected = /connect frilensa/i.test(err.message || '');
       toast.error(err.message, notConnected ? { action: { label: 'Connect', onClick: () => navigate('/profile?tab=frilensa') } } : undefined);
@@ -1111,10 +1111,22 @@ export default function ListingsModule({ user, adminSettings }: ListingsModulePr
                             </div>
 
                             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '.5rem' }}>
-                              {booking.frilensaQuote?.number ? (
-                                <span className="mk__tag" title="Draft quote in Frilensa" style={{ fontSize: '.6875rem' }}>
-                                  Quote {booking.frilensaQuote.number} in Frilensa
+                              {booking.frilensa?.stage && (
+                                <span className="mk__tag" title="Where this rental is in Frilensa" style={{ fontSize: '.6875rem' }}>
+                                  {frilensaStageLabel(booking.frilensa.stage)}
                                 </span>
+                              )}
+                              {booking.frilensaQuote?.number ? (
+                                <>
+                                  <span className="mk__tag" title="Quote in Frilensa" style={{ fontSize: '.6875rem' }}>
+                                    Quote {booking.frilensaQuote.number} in Frilensa
+                                  </span>
+                                  {booking.frilensaQuote.appUrl && (
+                                    <a href={booking.frilensaQuote.appUrl} target="_blank" rel="noopener noreferrer" className="mk__btn" style={btnSm}>
+                                      Review and send in Frilensa
+                                    </a>
+                                  )}
+                                </>
                               ) : (
                                 <button
                                   type="button"

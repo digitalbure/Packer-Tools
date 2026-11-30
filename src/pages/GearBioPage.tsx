@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
-import { doc, onSnapshot, updateDoc, collection, query, getDocs, addDoc, writeBatch, getDoc, collectionGroup, where, limit } from 'firebase/firestore';
+import { doc, onSnapshot, updateDoc, collection, query, getDocs, addDoc, setDoc, writeBatch, getDoc, collectionGroup, where, limit } from 'firebase/firestore';
+import { checkRentalWithFrilensa, FrilensaApiError } from '../lib/frilensa';
 import { db } from '../firebase';
 import { GearItem, UserProfile, GearIncident } from '../types';
 import { toast } from 'sonner';
@@ -283,7 +284,10 @@ export default function GearBioPage({ user, adminSettings }: GearBioPageProps) {
       setBookingLoading(true);
       const targetOwnerId = queryOwnerId || item.ownerId || user?.uid;
       const pd = req.pickupDropoff;
-      await addDoc(collection(db, 'gearBookings'), {
+      // If the owner uses Frilensa, it checks the dates first; the booking id is the reference both sides use.
+      const bookingRef = doc(collection(db, 'gearBookings'));
+      await checkRentalWithFrilensa({ ownerId: targetOwnerId || '', gearId: String(item.id || id), reference: bookingRef.id, startDate: req.startDate, endDate: req.endDate, name: req.clientName, email: req.clientEmail, phone: req.clientPhone });
+      await setDoc(bookingRef, {
         gearId: item.id || id,
         gearName: `${item.brand || ''} ${item.model || item.name}`.trim(),
         brand: item.brand || '',
@@ -311,7 +315,8 @@ export default function GearBioPage({ user, adminSettings }: GearBioPageProps) {
       toast.success('Booking request sent to the owner.');
     } catch (err) {
       console.error(err);
-      toast.error('The request did not send. Check your connection and try again.');
+      // Frilensa's own words when it refuses the dates (for example "unavailable from 2026-12-10 to 2026-12-12 (Booked)").
+      toast.error(err instanceof FrilensaApiError ? err.message : 'The request did not send. Check your connection and try again.');
     } finally {
       setBookingLoading(false);
     }

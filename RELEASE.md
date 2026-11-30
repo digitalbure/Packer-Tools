@@ -1,6 +1,6 @@
 # 🚀 Release Information & Production Build Guide
 
-## Current Application Version: `v6.36.1`
+## Current Application Version: `v6.37.0`
 **Status:** Stable Production Release  
 **Environment:** GCP Cloud Run Container (Vite Node Proxy)  
 **Database/Backend:** Google Firestore + Firebase Authentication
@@ -12,6 +12,21 @@ This document provides complete instructions on how to build, run, and tag this 
 ## 📦 Complete Stable Release & Version History
 
 Below is the consolidated history of Packer Tools, tracing all production rollouts back to the original container deployment.
+
+---
+
+### 🔗 Release: v6.37.0 (Connect Frilensa: Billing Back End, Per the Integration Contract)
+*Released on: November 30, 2026*
+Packer Tools now uses Frilensa (frilensa.com) as its invoicing and bookkeeping back end, built to Frilensa's integration contract (Frilensa v4.28.0, `docs/integrations/packer-tools.md` in that repo). Packer Tools keeps the gear, kits, holds and check-outs; Frilensa handles clients, quotes, invoices, deposits and Pay now. Nothing is sent to a client or marked paid from here: the user sends quotes from Frilensa.
+- **Connect billing (Profile → Frilensa).** OAuth with PKCE, scope `read draft`, resource `https://frilensa.com/api/v1`, registered once with the redirect `https://packer.tools/api/frilensa/callback`. People without a Frilensa account sign up in the same step. Tokens are stored on the server only, encrypted with `INTEGRATIONS_KEY` (connecting is refused if it isn't set); Frilensa's single-use refresh tokens are refreshed under a lease so they are never used twice. Frilensa's `signup_invite_only` and `signup_closed` refusals show clear messages. Disconnect revokes in Frilensa.
+- **Gear sync.** "Send gear to Frilensa" uses the batch route (source `packer_tools`) and now reports the services Frilensa created, updated or left alone because the user edited them. After that, gear you add, change or delete anywhere in the app is sent as it changes (one change at a time with PUT, removals with DELETE).
+- **Quote in Frilensa.** On a booking in Listings, creates a draft quote with `source {app: "Packer Tools", reference: booking id}` and the hire line linked to the synced gear. Repeating is safe (Frilensa returns the same draft). The booking keeps the quote number and shows "Review and send in Frilensa".
+- **Rental requests check Frilensa first.** On the gear page and the marketplace, a rental request goes to the owner's Frilensa as a booking request (with eventDate, endDate and source) before the gear is held. If Frilensa refuses the dates (409), its message is shown as written and nothing is held. Owners without Frilensa, or gear not in Frilensa, are unaffected. The booking id is now chosen before it is saved so both sides use the same reference.
+- **Status back by webhook.** `POST /api/frilensa/webhook/:id` checks the `Frilensa-Signature` (HMAC over `<timestamp>.<raw body>`, timestamps over 5 minutes old refused), ignores repeated `Frilensa-Delivery` ids, and updates the rental from `booking_request.stage_changed` and `document.accepted`, `document.part_paid`, `document.paid`. The gear is held on quote accepted, kept through part paid and paid, and released on declined or cancelled. It acts on the stage or status and `updatedAt` in the payload, so late or repeated deliveries can't move a rental backwards. The booked dates in Frilensa follow. Profile → Frilensa shows the address to give Frilensa and takes the signing secret (stored encrypted).
+- **Plan limits (402)** are shown as Frilensa words them.
+- Server-only rules for `frilensaDeliveries` and `frilensaRequests` (the default already denies them; no rules deploy is needed).
+- Tests: `tests/frilensa-integration.mts` (84 checks: connecting, refresh, encryption, gear mapping and changes, idempotent quotes, 402 and 409 messages, signatures, dedupe, hold and release, out-of-order events, rental requests).
+- **Set before use:** `INTEGRATIONS_KEY` (a long random secret, never changed). Frilensa v4.28.0 must be deployed first. `FRILENSA_URL` and `FRILENSA_REDIRECT_BASE` are optional.
 
 ---
 

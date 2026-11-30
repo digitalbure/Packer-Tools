@@ -10,7 +10,7 @@ import type { AddressInfo } from "net";
 const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
-const fr = { clients: new Map<string, any>(), codes: new Map<string, any>(), access: new Set<string>(), refresh: new Map<string, { used: boolean }>(),
+const fr = { plan402: false, bookingRequests: [] as any[], clients: new Map<string, any>(), codes: new Map<string, any>(), access: new Set<string>(), refresh: new Map<string, { used: boolean }>(),
   refreshCalls: 0, gear: new Map<string, any>(), people: [] as any[], docs: [] as any[], revoked: [] as string[] };
 const tok = (p: string) => `${p}_${crypto.randomBytes(12).toString("hex")}`;
 const issue = () => { const a = tok("fra"), r = tok("frr"); fr.access.add(a); fr.refresh.set(r, { used: false }); return { access_token: a, refresh_token: r, expires_in: 3600, scope: "read draft", token_type: "Bearer" }; };
@@ -37,13 +37,32 @@ app.get("/api/v1/me", authed, (_q, res) => res.json({ name: "Ana", email: "ana@r
 app.post("/api/v1/gear/batch", authed, (req, res) => {
   let added = 0, updated = 0; const errors: any[] = [];
   for (const it of req.body.items) { if (!it.name) { errors.push({ externalId: it.externalId, error: "name" }); continue; } fr.gear.has(it.externalId) ? updated++ : added++; fr.gear.set(it.externalId, { ...it, removed: false }); }
-  res.json({ added, updated, errors });
+  res.json({ added, updated, errors, services: { created: added, updated, edited: updated ? ["cam"] : [] } });
 });
+app.put("/api/v1/gear/:id", authed, (req, res) => { if (!req.body.name) return res.status(400).json({ error: "name" }); fr.gear.set(req.params.id, { ...req.body, externalId: req.params.id, removed: false }); res.json({ ok: true }); });
 app.get("/api/v1/gear", authed, (_q, res) => res.json({ gear: [...fr.gear.values()].filter(g => !g.removed) }));
 app.delete("/api/v1/gear/:id", authed, (req, res) => { const g = fr.gear.get(req.params.id); if (!g) return res.status(404).json({ error: "no" }); g.removed = true; res.json({ ok: true }); });
 app.get("/api/v1/clients", authed, (req, res) => res.json({ clients: fr.people.filter(c => String(c.email).includes(String(req.query.search || ""))) }));
 app.post("/api/v1/clients", authed, (req, res) => { const c = { id: tok("cl"), ...req.body }; fr.people.push(c); res.json({ client: c }); });
-app.post("/api/v1/documents", authed, (req, res) => { const d = { id: tok("doc"), number: `QT-${1000 + fr.docs.length}`, total: req.body.items.reduce((s: number, i: any) => s + i.quantity * i.rate, 0), ...req.body }; fr.docs.push(d); res.json({ document: d, note: "draft" }); });
+app.post("/api/v1/documents", authed, (req, res) => {
+  if (fr.plan402) return res.status(402).json({ error: "You have reached the 3 clients on the free plan. Move to Solo for 25.", limit: "clients", max: 3, used: 3, monthly: false, plan: "free", upgrade: { plan: "solo", name: "Solo", max: 25 } });
+  const src = req.body.source;
+  const again = src && fr.docs.find(d => d.source?.app === src.app && d.source?.reference === src.reference && d.type === req.body.type);
+  if (again) return res.status(200).json({ created: false, document: again });
+  const d = { id: tok("doc"), number: `QT-${1000 + fr.docs.length}`, status: "draft", appUrl: `${FR}/#/documents/${fr.docs.length}`, total: req.body.items.reduce((s: number, i: any) => s + i.quantity * i.rate, 0), ...req.body }; fr.docs.push(d); res.status(201).json({ created: true, document: d, note: "draft" });
+});
+app.get("/api/v1/booking-form", authed, (_q, res) => res.json({ businessId: "b1", services: [
+  { id: "svc-cam", name: "FX6", unit: "Day", rate: 450, gear: { source: "packer_tools", externalId: "cam" } },
+  { id: "svc-cam-w", name: "FX6 (week)", unit: "Week", rate: 1800, gear: { source: "packer_tools", externalId: "cam" } },
+  { id: "svc-other", name: "Operator", unit: "Day", rate: 300 }] }));
+app.post("/api/v1/booking-requests", authed, (req, res) => {
+  const it = req.body.items?.[0];
+  if (req.body.eventDate === "2031-01-01") return res.status(409).json({ error: "FX6: unavailable from 2031-01-01 to 2031-01-03 (Booked)." });
+  const again = fr.bookingRequests.find(r => r.source.reference === req.body.source.reference);
+  if (again) return res.status(200).json(again.out);
+  const out = { id: tok("br"), ref: `QR-${fr.bookingRequests.length + 1}`, status: "new", estimate: 450 * (it?.quantity || 1), currency: "FJD" };
+  fr.bookingRequests.push({ ...req.body, out }); res.status(201).json(out);
+});
 const server = app.listen(0);
 const FR = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 process.env.FRILENSA_URL = FR;
@@ -58,9 +77,14 @@ const check = (name: string, cond: boolean, extra = "") => { cond ? pass++ : fai
 const rejects = async (p: Promise<unknown>, status: number) => { try { await p; return false; } catch (e: any) { return e instanceof f.FrilensaError && e.status === status; } };
 
 const U = "frilensaUser", OTHER = "otherUser";
-const REDIRECT = "https://packer.tools/api/integrations/frilensa/callback";
+const REDIRECT = f.redirectUriFor("https://packer.tools");
+check("the redirect is the registered packer.tools address", REDIRECT === "https://packer.tools/api/frilensa/callback" && f.redirectUriFor("http://localhost:3000") === "http://localhost:3000/api/frilensa/callback");
 
 // ---- connecting ----
+delete process.env.INTEGRATIONS_KEY;
+check("won't connect without an encryption key (tokens are never stored in the clear)", await rejects(f.startConnect(dbAdmin, fetchFn, U, REDIRECT), 500));
+process.env.INTEGRATIONS_KEY = "test-integrations-key";
+check("signup_invite_only and signup_closed have clear messages", /invite-only/.test(f.SIGNUP_MESSAGES.signup_invite_only) && /isn't accepting/.test(f.SIGNUP_MESSAGES.signup_closed));
 const url = new URL(await f.startConnect(dbAdmin, fetchFn, U, REDIRECT));
 check("sends the user to Frilensa's sign-in page", url.origin === FR && url.pathname === "/oauth/authorize");
 check("asks for read and draft access to the REST API with PKCE", url.searchParams.get("scope") === "read draft" && url.searchParams.get("code_challenge_method") === "S256" && url.searchParams.get("resource") === `${FR}/api/v1`);
@@ -121,22 +145,125 @@ const conn = (await dbAdmin.collection("frilensaConnections").doc(U).get()).data
 check("the last send is recorded", conn.lastSync?.sent === 2 && conn.lastSync?.removed === 1);
 check("not connected: can't send", await rejects(f.syncGear(dbAdmin, fetchFn, OTHER, "https://packer.tools"), 409));
 
+check("the send reports how many services were created, updated and left alone", r.services !== undefined, JSON.stringify(r));
+
+// ---- gear changes, one by one ----
+await gear.doc("light").set({ name: "Aputure 600d", ownerId: U, marketplaceType: "rental", rentalPrice: 900, rentalPeriod: "week", photoUrls: [] });
+let c = await f.syncGearChanges(dbAdmin, fetchFn, U, "https://packer.tools", ["light"], []);
+check("a changed item is sent on its own (PUT)", c.sent === 1 && fr.gear.get("light").removed === false && fr.gear.get("light").weekRate === 900, JSON.stringify(c));
+await gear.doc("light").delete();
+c = await f.syncGearChanges(dbAdmin, fetchFn, U, "https://packer.tools", ["light"], []);
+check("an item that no longer exists is marked removed", c.removed === 1 && fr.gear.get("light").removed === true, JSON.stringify(c));
+await dbAdmin.collection("frilensaConnections").doc(U).update({ gearScope: "rentable" });
+c = await f.syncGearChanges(dbAdmin, fetchFn, U, "https://packer.tools", ["case"], []);
+check("an item that isn't for hire is removed, not sent", c.sent === 0 && c.removed === 1 && fr.gear.get("case").removed === true, JSON.stringify(c));
+check("changes for someone who isn't connected do nothing", (await f.syncGearChanges(dbAdmin, fetchFn, OTHER, "https://packer.tools", ["x"], [])).skipped === true);
+
 // ---- quotes from bookings ----
 const q = f.quoteForBooking({ id: "x", gearName: "FX6", startDate: "2026-12-01", endDate: "2026-12-03", totalPrice: 1462.5, taxAmount: 162.5, depositAmount: 500, pickupDropoff: { transitCost: 100, distanceKm: 12 } }, "c1");
 check("quote: hire per day without Packer's tax, transport as its own line", q.items[0].quantity === 3 && q.items[0].rate === 400 && q.items[1].rate === 100 && q.items.length === 2, JSON.stringify(q.items));
 check("quote: deposit in the notes", /deposit: 500\.00/.test(q.notes));
+check("quote: carries the rental as source (app + reference + link)", q.source.app === "Packer Tools" && q.source.reference === "x");
+const ql = f.quoteForBooking({ id: "x", gearId: "cam", gearName: "FX6", startDate: "2026-12-01", endDate: "2026-12-03", totalPrice: 1462.5, taxAmount: 162.5 }, "c1", { linked: true, origin: "https://packer.tools" });
+check("quote: a line for synced gear is linked by source and id, at this booking's own rate", ql.items[0].gear?.source === "packer_tools" && ql.items[0].gear?.externalId === "cam" && ql.items[0].rate === 433.33 && ql.source.url === "https://packer.tools/listings", JSON.stringify(ql.items[0]));
+check("quote: gear that isn't synced stays a plain line", !("gear" in q.items[0]));
 
 const quote = await f.createQuoteForBooking(dbAdmin, fetchFn, U, "bk1");
 check("creates a draft quote", quote.number === "QT-1000" && fr.docs[0].type === "quote");
+check("the quote's line is linked to the synced gear and the source is the booking", fr.docs[0].items[0].gear?.externalId === "cam" && fr.docs[0].source.reference === "bk1");
+check("keeps the Review and send link", quote.appUrl === fr.docs[0].appUrl && !!quote.appUrl);
 check("adds the client once, by email", fr.people.length === 1 && fr.people[0].email === "prod@bigpictures.fj" && fr.docs[0].clientId === fr.people[0].id);
 check("remembers the quote on the booking", (await dbAdmin.collection("gearBookings").doc("bk1").get()).data()?.frilensaQuote?.number === "QT-1000");
-check("one quote per booking", await rejects(f.createQuoteForBooking(dbAdmin, fetchFn, U, "bk1"), 409));
+const again = await f.createQuoteForBooking(dbAdmin, fetchFn, U, "bk1", "https://packer.tools");
+check("repeating is safe: the same draft comes back, nothing new is created", again.number === "QT-1000" && again.id === quote.id && fr.docs.length === 1, `docs ${fr.docs.length}`);
 await f.createQuoteForBooking(dbAdmin, fetchFn, U, "bk3");
 check("a booking without an email adds the client by name", fr.people.length === 2 && fr.people[1].name === "Gone" && !fr.people[1].email);
 await dbAdmin.collection("gearBookings").doc("bk4").set({ gearId: "cam", gearName: "FX6", ownerId: U, clientName: "Big Pictures", clientEmail: "prod@bigpictures.fj", startDate: future, endDate: future, totalPrice: 450 });
 await f.createQuoteForBooking(dbAdmin, fetchFn, U, "bk4");
 check("an existing client is found by email and reused", fr.people.length === 2 && fr.docs[2].clientId === fr.people[0].id);
 check("someone else's booking is refused", await rejects(f.createQuoteForBooking(dbAdmin, fetchFn, U, "bkOther"), 404));
+fr.plan402 = true;
+try { await f.createQuoteForBooking(dbAdmin, fetchFn, U, "bk2"); check("a plan limit is refused", false); }
+catch (e: any) {
+  check("a plan limit (402) keeps Frilensa's message and fields as-is", e.status === 402 && /3 clients on the free plan/.test(e.message) && e.details?.limit === "clients" && e.details?.max === 3 && e.details?.used === 3 && e.details?.upgrade?.name === "Solo", JSON.stringify(e.details));
+}
+fr.plan402 = false;
+
+// ---- webhooks: status back from Frilensa ----
+const SECRET = "whsec_" + "a".repeat(32);
+check("a signing secret must look like one", await rejects(f.setWebhookSecret(dbAdmin, U, "nope"), 400));
+await f.setWebhookSecret(dbAdmin, U, SECRET);
+const wconn = (await dbAdmin.collection("frilensaConnections").doc(U).get()).data()!;
+const wid = wconn.webhookId as string;
+check("each connection has its own webhook address", !!wid && wid.length >= 20);
+check("the signing secret is stored encrypted", String(wconn.webhookSecret).startsWith("enc:") && !String(wconn.webhookSecret).includes("whsec_"));
+const sign = (raw: string, t = Math.floor(Date.now() / 1000), secret = SECRET) => `t=${t},v1=${crypto.createHmac("sha256", secret).update(`${t}.${raw}`).digest("hex")}`;
+const now = Date.now();
+check("a correct signature is accepted", f.verifySignature("{}", sign("{}"), SECRET, now));
+check("a wrong secret is refused", !f.verifySignature("{}", sign("{}", undefined, "whsec_" + "b".repeat(32)), SECRET, now));
+check("a changed body is refused", !f.verifySignature('{"x":1}', sign("{}"), SECRET, now));
+check("a timestamp more than 5 minutes old is refused", !f.verifySignature("{}", sign("{}", Math.floor(now / 1000) - 301), SECRET, now));
+check("a timestamp 4 minutes old is still accepted", f.verifySignature("{}", sign("{}", Math.floor(now / 1000) - 240), SECRET, now));
+check("a malformed header is refused", !f.verifySignature("{}", "garbage", SECRET, now) && !f.verifySignature("{}", undefined, SECRET, now));
+
+const T0 = "2026-12-01T10:00:00.000Z", T1 = "2026-12-01T11:00:00.000Z", T2 = "2026-12-01T12:00:00.000Z";
+const deliver = (event: string, body: any, id: string, opts: { id?: string; sig?: string } = {}) => {
+  const raw = JSON.stringify(body);
+  return f.handleWebhook(dbAdmin, fetchFn, opts.id ?? wid, raw, { "frilensa-signature": opts.sig ?? sign(raw), "frilensa-delivery": id, "frilensa-event": event }, "https://packer.tools");
+};
+const docEvent = (status: string, reference: string, updatedAt: string, app = "Packer Tools") => ({ event: "x", document: { id: quote.id, number: quote.number, type: "quote", status, total: 1462.5, updatedAt, source: { app, reference } } });
+const rental = async (id: string) => (await dbAdmin.collection("gearBookings").doc(id).get()).data()!;
+
+check("an unknown webhook address is refused", await rejects(deliver("document.accepted", docEvent("accepted", "bk1", T0), "d0", { id: "nope" }), 404));
+check("a bad signature is refused and changes nothing", await rejects(deliver("document.accepted", docEvent("accepted", "bk1", T0), "d1", { sig: "t=1,v1=" + "0".repeat(64) }), 401) && !(await rental("bk1")).frilensa);
+check("a delivery without an id is refused", await rejects(f.handleWebhook(dbAdmin, fetchFn, wid, "{}", { "frilensa-signature": sign("{}"), "frilensa-event": "x" }), 400));
+
+let w: any = await deliver("document.accepted", docEvent("accepted", "bk1", T0), "d2");
+let bk = await rental("bk1");
+check("quote accepted: the rental shows it and the gear is held", w.applied && bk.frilensa.stage === "quote_accepted" && bk.frilensa.held === true && bk.status === "confirmed" && f.bookingHolds(bk), JSON.stringify(w));
+w = await deliver("document.accepted", docEvent("accepted", "bk1", T0), "d2");
+check("the same delivery again is ignored", w.duplicate === true);
+await deliver("document.part_paid", docEvent("partial", "bk1", T1), "d3");
+check("a deposit shows as part paid and stays held", (await rental("bk1")).frilensa.stage === "part_paid" && (await rental("bk1")).frilensa.held === true);
+w = await deliver("document.accepted", docEvent("accepted", "bk1", T0), "d4");
+check("an older event arriving late can't move the rental back", w.applied === false && (await rental("bk1")).frilensa.stage === "part_paid", JSON.stringify(w));
+await deliver("document.paid", docEvent("paid", "bk1", T2), "d5");
+check("paid", (await rental("bk1")).frilensa.stage === "paid");
+const br = (stage: string, updatedAt: string, reference = "bk1", app = "Packer Tools") => ({ previousStage: "paid", bookingRequest: { id: "br1", ref: "QR-1", stage, updatedAt, source: { app, reference }, quote: { onlineUrl: "https://frilensa.com/?doc=q" }, invoices: [{ number: "INV-1", kind: "deposit", status: "sent", total: 500, amountPaid: 0, balance: 500, onlineUrl: "https://frilensa.com/?doc=i" }] } });
+await deliver("booking_request.stage_changed", br("cancelled", "2026-12-02T09:00:00.000Z"), "d6");
+bk = await rental("bk1");
+check("cancelled in Frilensa: the rental is released and no longer holds the dates", bk.frilensa.stage === "cancelled" && bk.frilensa.held === false && bk.status === "cancelled" && !f.bookingHolds(bk), JSON.stringify(bk.frilensa));
+check("the request's quote and invoice links are kept", bk.frilensa.invoices?.[0]?.onlineUrl === "https://frilensa.com/?doc=i" && bk.frilensa.quoteUrl === "https://frilensa.com/?doc=q");
+check("the gear's booked dates in Frilensa follow the release", !fr.gear.get("cam").unavailable.some((u: any) => u.to === later), JSON.stringify(fr.gear.get("cam").unavailable));
+await deliver("booking_request.stage_changed", br("quote_accepted", "2026-12-03T09:00:00.000Z"), "d7");
+check("accepted again later: held again (the state in the payload decides, not counts)", (await rental("bk1")).frilensa.held === true && f.bookingHolds(await rental("bk1")));
+await deliver("booking_request.stage_changed", br("dismissed", "2026-12-04T09:00:00.000Z"), "d8");
+check("dismissed releases", (await rental("bk1")).frilensa.held === false);
+await deliver("booking_request.stage_changed", br("quoted", "2026-12-05T09:00:00.000Z"), "d9");
+check("quoted changes the stage but doesn't hold", (await rental("bk1")).frilensa.stage === "quoted" && (await rental("bk1")).frilensa.held === false);
+w = await deliver("booking_request.stage_changed", br("paid", "2026-12-06T09:00:00.000Z", "bkOther"), "d10");
+check("someone else's rental is never touched", w.applied === false && !(await rental("bkOther")).frilensa);
+w = await deliver("booking_request.stage_changed", br("paid", "2026-12-06T09:00:00.000Z", "bk1", "Soqo Stream"), "d11");
+check("a booking from another app is ignored", w.applied === false && (await rental("bk1")).frilensa.stage === "quoted");
+w = await deliver("booking_request.created", br("new", "2026-12-07T09:00:00.000Z"), "d12");
+check("an event we don't act on is acknowledged", w.applied !== undefined);
+
+// ---- public rental request: Frilensa checks the dates before the gear is held ----
+const rr = (o: any = {}) => ({ ownerId: U, gearId: "cam", reference: "Req1Abcd1234", startDate: future, endDate: later, name: "Mere", email: "mere@example.com", phone: "999", ...o });
+check("an owner who isn't connected is skipped", (await f.requestRental(dbAdmin, fetchFn, rr({ ownerId: OTHER }), "https://packer.tools")).skipped === true);
+check("gear that isn't in Frilensa is skipped", (await f.requestRental(dbAdmin, fetchFn, rr({ gearId: "ghost" }), "https://packer.tools")).skipped === true);
+check("a bad reference is refused", await rejects(f.requestRental(dbAdmin, fetchFn, rr({ reference: "x" }), "https://packer.tools"), 400));
+check("bad dates are refused", await rejects(f.requestRental(dbAdmin, fetchFn, rr({ startDate: later, endDate: future }), "https://packer.tools"), 400));
+check("a name and email are required", await rejects(f.requestRental(dbAdmin, fetchFn, rr({ email: "nope" }), "https://packer.tools"), 400));
+const req1: any = await f.requestRental(dbAdmin, fetchFn, rr(), "https://packer.tools");
+const sent1 = fr.bookingRequests[0];
+check("sends a booking request for the gear's day service", req1.requested === true && req1.ref === "QR-1" && sent1.items[0].serviceId === "svc-cam" && sent1.items[0].quantity === 3, JSON.stringify(req1));
+check("with the dates, the rental as source and the business id", sent1.eventDate === future && sent1.endDate === later && sent1.source.app === "Packer Tools" && sent1.source.reference === "Req1Abcd1234" && sent1.businessId === "b1");
+const req2: any = await f.requestRental(dbAdmin, fetchFn, rr(), "https://packer.tools");
+check("sending the same reference again is safe", req2.repeated === true && fr.bookingRequests.length === 1);
+try { await f.requestRental(dbAdmin, fetchFn, rr({ reference: "Req2Abcd1234", startDate: "2031-01-01", endDate: "2031-01-03" }), "https://packer.tools"); check("a refused date is refused", false); }
+catch (e: any) { check("a refusal (409) keeps Frilensa's own message", e.status === 409 && e.message === "FX6: unavailable from 2031-01-01 to 2031-01-03 (Booked).", e.message); }
+check("a refused request isn't remembered", !(await dbAdmin.collection("frilensaRequests").doc("Req2Abcd1234").get()).exists);
 
 // ---- connection removed in Frilensa ----
 fr.access.clear();

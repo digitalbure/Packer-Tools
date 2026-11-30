@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ExternalLink, Link2, Loader2, RefreshCw, Unlink } from 'lucide-react';
 import { toast } from 'sonner';
-import { connectFrilensa, disconnectFrilensa, frilensaStatus, setFrilensaGearScope, syncFrilensaGear, type FrilensaStatus } from '../lib/frilensa';
+import { connectFrilensa, disconnectFrilensa, frilensaStatus, saveFrilensaWebhookSecret, setFrilensaGearScope, syncFrilensaGear, type FrilensaStatus } from '../lib/frilensa';
 
 /**
  * Profile → Frilensa: connect Packer Tools to Frilensa (invoicing and bookkeeping). Packer Tools keeps the gear;
@@ -11,6 +11,7 @@ import { connectFrilensa, disconnectFrilensa, frilensaStatus, setFrilensaGearSco
 export default function FrilensaConnect() {
   const [status, setStatus] = useState<FrilensaStatus | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [secret, setSecret] = useState('');
   const [params, setParams] = useSearchParams();
 
   const load = () => frilensaStatus().then(setStatus).catch(err => toast.error(err.message));
@@ -19,6 +20,8 @@ export default function FrilensaConnect() {
     if (result === 'connected') toast.success('Frilensa connected. Send your gear when you are ready.');
     if (result === 'denied') toast.error('The connection was cancelled in Frilensa.');
     if (result === 'failed') toast.error('Frilensa did not finish connecting. Try again.');
+    if (result === 'signup_invite_only') toast.error('Frilensa is invite-only right now, so a new account cannot be created yet. Ask for an invite, then connect again.');
+    if (result === 'signup_closed') toast.error('Frilensa is not accepting new accounts right now. Try again later.');
     if (result) { params.delete('frilensa'); setParams(params, { replace: true }); }
     load();
   }, []);
@@ -29,13 +32,22 @@ export default function FrilensaConnect() {
   };
   const sync = () => run('sync', async () => {
     const r = await syncFrilensaGear();
-    toast.success(`Sent ${r.sent} item${r.sent === 1 ? '' : 's'} to Frilensa${r.removed ? `, ${r.removed} removed` : ''}${r.errors ? `, ${r.errors} not accepted` : ''}.`);
+    toast.success(`Sent ${r.sent} item${r.sent === 1 ? '' : 's'} to Frilensa${r.removed ? `, ${r.removed} removed` : ''}${r.errors ? `, ${r.errors} not accepted` : ''}.${servicesLine(r.services)}`);
     await load();
   });
   const disconnect = () => {
     if (!confirm('Disconnect Frilensa? Gear already in Frilensa stays there, and nothing more is sent.')) return;
     run('disconnect', async () => { await disconnectFrilensa(); await load(); });
   };
+
+  const servicesLine = (sv?: { created: number; updated: number; edited: string[] }) =>
+    sv ? ` Services: ${sv.created} created, ${sv.updated} updated${sv.edited.length ? `, ${sv.edited.length} left as you edited them` : ''}.` : '';
+  const saveSecret = () => run('webhook', async () => {
+    await saveFrilensaWebhookSecret(secret.trim());
+    setSecret('');
+    toast.success('Saved. Frilensa can now tell Packer Tools when a quote is accepted or paid.');
+    await load();
+  });
 
   const fmt = (iso?: string) => iso ? new Date(iso).toLocaleString() : '';
 
@@ -84,11 +96,24 @@ export default function FrilensaConnect() {
             </button>
             <p className="text-xs text-neutral-500">
               {status.lastSync ? `Last sent ${fmt(status.lastSync.at)}: ${status.lastSync.sent} item${status.lastSync.sent === 1 ? '' : 's'}${status.lastSync.removed ? `, ${status.lastSync.removed} removed` : ''}.` : 'Not sent yet.'}
+              {servicesLine(status.lastSync?.services)}
               {' '}Names, brands, serial numbers, hire rates, kit contents, status and booked dates are sent. Send again after changes; items you delete here are marked removed in Frilensa.
             </p>
           </div>
 
-          <p className="text-xs text-neutral-500">To quote a booking, open Listings and use "Quote in Frilensa" on the booking.</p>
+          <p className="text-xs text-neutral-500">Gear you add, change or delete here is sent to Frilensa as you go. To quote a booking, open Listings and use "Quote in Frilensa" on the booking.</p>
+
+          <div className="space-y-2" data-testid="frilensa-webhook">
+            <p className="micro-label">Status from Frilensa</p>
+            <p className="text-xs text-neutral-500">
+              So a rental shows Quoted, Accepted or Paid here, and gear is held once a quote is accepted: in Frilensa, open Settings, then Webhooks, add this address, choose the booking and document events, then paste the signing secret below.
+            </p>
+            {status.webhook?.url && <code className="block text-xs bg-neutral-50 rounded-xl p-3 break-all select-all">{status.webhook.url}</code>}
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input type="password" autoComplete="off" value={secret} onChange={e => setSecret(e.target.value)} placeholder={status.webhook?.configured ? 'Secret saved. Paste a new one to replace it' : 'whsec_…'} className="flex-1 px-4 py-3 rounded-xl border border-neutral-200 text-sm" />
+              <button onClick={saveSecret} disabled={busy === 'webhook' || !secret.trim()} className="px-5 py-3 bg-neutral-900 text-white rounded-xl font-bold text-sm disabled:opacity-50">Save secret</button>
+            </div>
+          </div>
 
           <div className="flex flex-wrap gap-2 pt-2 border-t border-neutral-100">
             <a href={`${status.frilensaUrl}/`} target="_blank" rel="noopener noreferrer" className="px-4 py-2 rounded-xl border border-neutral-200 text-sm font-bold flex items-center gap-2"><ExternalLink size={14} /> Open Frilensa</a>
