@@ -4,6 +4,7 @@ import { Resend } from "resend";
 import nodemailer from "nodemailer";
 import { dbAdmin } from "../firebaseAdmin";
 import { authenticateUser } from "../middleware/auth";
+import { brandedEmail, emailLogoUrl, emailParagraph, appVersion, EMAIL_SITE } from "../emailBrand";
 import { rateLimit, requireAdmin, escapeDeep, safeHref, sanitizeRichHtml, isValidEmail } from "../middleware/security";
 
 const router = express.Router();
@@ -447,45 +448,29 @@ router.post("/api/emails/test-connection", authenticateUser, requireAdmin, async
   const { toEmail, smtp, branding } = req.body;
   const targetEmail = toEmail || (req as any).user?.email || "admin@packer.tools";
   const companyName = branding?.companyName || "Packer Tools";
-  const logo = branding?.logo || "https://images.unsplash.com/photo-1542751371-adc38448a05e?q=80&w=600&auto=format&fit=crop";
+  const logo = emailLogoUrl(branding?.logo);
   const primaryColor = branding?.primaryColor || "#FF5500";
   const fromAddress = `"${companyName} Admin" <no-reply@packer.tools>`;
   const subject = `🧪 [Diagnostic] Email Connection Test - ${new Date().toLocaleTimeString()}`;
 
-  const htmlContent = `
-    <!DOCTYPE html>
-    <html>
-    <head><meta charset="utf-8"><title>${subject}</title></head>
-    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; padding: 40px 10px; margin: 0; color: #0f172a;">
-      <div style="max-width: 550px; margin: 0 auto; background-color: #ffffff; border-radius: 24px; box-shadow: 0 10px 30px -5px rgba(0,0,0,0.08); border: 1px solid #e2e8f0; overflow: hidden;">
-        <div style="background-color: ${primaryColor}; padding: 28px; text-align: center; color: #ffffff;">
-          <img src="${logo}" alt="${companyName} Logo" style="max-height: 48px; max-width: 140px; border-radius: 8px; margin-bottom: 12px; height: auto;" />
-          <h2 style="margin: 0; font-size: 20px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">Connection Verification</h2>
-        </div>
-        <div style="padding: 32px 24px; text-align: center;">
-          <div style="display: inline-block; background-color: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 12px 24px; border-radius: 9999px; font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 20px;">
-            ✅ Email Gateway Connection Validated
-          </div>
-          <p style="font-size: 14px; color: #334155; line-height: 1.6; margin: 0 0 20px 0;">
-            This test email verifies that your email server settings and credentials are valid and active in Packer Tools.
-          </p>
-          <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; text-align: left; font-size: 12px; font-family: monospace; color: #334155; margin-bottom: 20px;">
-            <div style="padding: 4px 0;"><strong>Recipient Admin:</strong> ${targetEmail}</div>
-            <div style="padding: 4px 0;"><strong>Timestamp:</strong> ${new Date().toISOString()}</div>
-            <div style="padding: 4px 0;"><strong>SMTP Enabled:</strong> ${smtp?.enabled ? `Yes (${smtp.host}:${smtp.port || 587})` : 'No (Default Gateway / Resend API)'}</div>
-            <div style="padding: 4px 0;"><strong>Platform Version:</strong> Packer Tools v5.21.0</div>
-          </div>
-          <p style="font-size: 11px; color: #94a3b8; margin: 0;">
-            Dispatched via automated admin connection test.
-          </p>
-        </div>
-        <div style="background-color: #f1f5f9; padding: 20px; text-align: center; font-size: 11px; color: #64748b; border-top: 1px solid #e2e8f0;">
-          © ${new Date().getFullYear()} ${companyName} Logistical Communications Engine
-        </div>
-      </div>
-    </body>
-    </html>
-  `;
+  const row = (k: string, v: string) => `<tr><td style="padding:3px 12px 3px 0; color:#6b7378; white-space:nowrap;">${k}</td><td style="padding:3px 0; color:#14181b;">${v}</td></tr>`;
+  const htmlContent = brandedEmail({
+    label: "Email test",
+    heading: "Email is working",
+    preheader: "This test email confirms Packer Tools can send mail.",
+    companyName,
+    logo,
+    accent: primaryColor,
+    bodyHtml:
+      emailParagraph("This test email confirms that Packer Tools can send mail with the current settings.") +
+      `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px; font-family:'Courier New',monospace; font-size:13px;">
+        ${row("Sent to", String(targetEmail))}
+        ${row("Time", new Date().toISOString())}
+        ${row("Gateway", smtp?.enabled ? `SMTP (${String(smtp.host)}:${smtp.port || 587})` : "Resend")}
+        ${row("Version", `Packer Tools v${appVersion()}`)}
+      </table>`,
+    note: "Sent from the admin Emails settings. No action needed.",
+  });
 
   try {
     const result = await dispatchEmailPayload(targetEmail, subject, htmlContent, fromAddress, companyName, smtp);
@@ -511,7 +496,7 @@ router.post("/api/emails/send", authenticateUser, async (req, res) => {
 
   const t = getT(locale);
   const companyName = branding?.companyName || "Packer Tools";
-  const logo = branding?.logo || "https://images.unsplash.com/photo-1542751371-adc38448a05e?q=80&w=600&auto=format&fit=crop";
+  const logo = emailLogoUrl(branding?.logo);
   const primaryColor = branding?.primaryColor || "#FF5500";
   const contactEmail = branding?.contactEmail || "hi@packer.tools";
 
@@ -540,64 +525,30 @@ router.post("/api/emails/send", authenticateUser, async (req, res) => {
     const userName = data?.userName || 'Operator';
     subject = `[${companyName}] ${t.verification.subject.replace('{code}', code)}`;
 
-    htmlContent = `
-      <!DOCTYPE html>
-      <html>
-      <head><meta charset="utf-8"><title>${subject}</title></head>
-      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #fafafa; padding: 40px 10px; margin: 0; color: #1e293b;">
-        <div style="max-width: 500px; margin: 0 auto; background-color: #ffffff; border-radius: 24px; box-shadow: 0 10px 30px -5px rgba(0,0,0,0.05); border: 1px solid #f1f5f9; overflow: hidden;">
-          <div style="background-color: ${primaryColor}; padding: 30px; text-align: center; color: #ffffff;">
-            <img src="${logo}" alt="${companyName} Logo" style="max-height: 48px; max-width: 140px; border-radius: 8px; margin-bottom: 12px; height: auto;" />
-            <h2 style="margin: 0; font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px;">Security Bureau</h2>
-          </div>
-          <div style="padding: 35px 24px; text-align: center;">
-            <p style="font-size: 15px; color: #475569; margin: 0 0 24px 0;">${t.verification.greeting.replace('{name}', userName)}</p>
-            <p style="font-size: 14px; color: #475569; margin: 0 0 24px 0;">${t.verification.body}</p>
-            <div style="font-family: monospace; font-size: 32px; font-weight: 900; color: ${primaryColor}; letter-spacing: 4px; background-color: #faf5f0; display: inline-block; padding: 16px 32px; border-radius: 16px; border: 1px solid #ffedd5; margin-bottom: 24px;">
-              ${code}
-            </div>
-            <p style="font-size: 11px; color: #94a3b8; line-height: 1.6; margin: 0;">${t.verification.expireNotice}</p>
-          </div>
-          <div style="background-color: #f8fafc; padding: 24px; text-align: center; border-top: 1px solid #f1f5f9; font-size: 11px; color: #94a3b8;">
-            © ${new Date().getFullYear()} ${companyName}
-            ${footerLinksHtml}
-            ${footerCustomTextHtml}
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
+    htmlContent = brandedEmail({
+      label: "Verification code",
+      heading: t.verification.greeting.replace('{name}', userName),
+      preheader: `Your code is ${code}`,
+      companyName, logo, accent: primaryColor,
+      bodyHtml:
+        emailParagraph(t.verification.body) +
+        `<div style="margin:4px 0 18px; display:inline-block; background:#202427; color:#f2f0e6; font-family:'Courier New',monospace; font-size:32px; font-weight:700; letter-spacing:6px; padding:14px 22px; border-bottom:4px solid ${primaryColor};">${code}</div>`,
+      note: t.verification.expireNotice,
+      footerHtml: footerLinksHtml + footerCustomTextHtml,
+    });
   } else if (type === 'welcome') {
     const name = data?.displayName || 'Explorer';
     subject = t.welcome.subject.replace('{companyName}', companyName);
 
-    htmlContent = `
-      <!DOCTYPE html>
-      <html>
-      <head><meta charset="utf-8"><title>${subject}</title></head>
-      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #fafafa; padding: 40px 10px; margin: 0; color: #1e293b;">
-        <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 28px; box-shadow: 0 15px 35px -10px rgba(0,0,0,0.05); border: 1px solid #f1f5f9; overflow: hidden;">
-          <div style="background-color: #0f172a; padding: 40px 30px; text-align: center; color: #ffffff;">
-            <img src="${logo}" alt="${companyName} Logo" style="max-height: 48px; max-width: 140px; border-radius: 8px; margin-bottom: 16px;" />
-            <h1 style="margin: 0; font-size: 26px; font-weight: 900;">${t.welcome.greeting.replace('{name}', name)}</h1>
-          </div>
-          <div style="padding: 35px 30px;">
-            <p style="font-size: 15px; color: #334155; line-height: 1.7; margin: 0 0 24px 0;">${t.welcome.body}</p>
-            <div style="text-align: center; margin: 30px 0;">
-              <a href="https://packer.tools" style="background-color: ${primaryColor}; color: #ffffff; font-weight: bold; padding: 14px 28px; border-radius: 12px; text-decoration: none; display: inline-block; font-size: 14px; text-transform: uppercase;">
-                ${t.welcome.cta}
-              </a>
-            </div>
-          </div>
-          <div style="background-color: #f8fafc; padding: 24px; text-align: center; border-top: 1px solid #f1f5f9; font-size: 11px; color: #94a3b8;">
-            © ${new Date().getFullYear()} ${companyName}
-            ${footerLinksHtml}
-            ${footerCustomTextHtml}
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
+    htmlContent = brandedEmail({
+      label: "Welcome",
+      heading: t.welcome.greeting.replace('{name}', name),
+      preheader: t.welcome.subject.replace('{companyName}', companyName),
+      companyName, logo, accent: primaryColor,
+      bodyHtml: emailParagraph(t.welcome.body),
+      cta: { text: t.welcome.cta, href: EMAIL_SITE },
+      footerHtml: footerLinksHtml + footerCustomTextHtml,
+    });
   } else if (type === 'checkout') {
     const orderNumber = data?.orderNumber || 'ORD-0000';
     const userName = data?.userName || 'Operator';
@@ -835,7 +786,7 @@ router.post("/api/emails/newsletter/broadcast", authenticateUser, requireAdmin, 
 
   const t = getT(locale);
   const companyName = branding?.companyName || "Packer Tools";
-  const logo = branding?.logo || "https://images.unsplash.com/photo-1542751371-adc38448a05e?q=80&w=600&auto=format&fit=crop";
+  const logo = emailLogoUrl(branding?.logo);
   const primaryColor = branding?.primaryColor || "#FF5500";
   const fromAddress = safeFrom(`${companyName} Newsletter`, "hi@packer.tools");
   const campaignSubject = subject || t.newsletter.defaultSubject;

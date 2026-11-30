@@ -25,8 +25,29 @@ export default function WhatsNewModal({ isOpen, onClose }: WhatsNewModalProps) {
 
   const releases = [
     {
-      version: 'v6.34.0',
+      version: 'v6.35.0',
       tag: 'Latest',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'Branded Emails',
+      date: 'November 2026',
+      icon: Mail,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'Emails that look like Packer Tools',
+          desc: "Verification codes, welcome, invitations and set-password emails now share one clear layout with the Packer Tools logo.",
+          badge: 'New'
+        },
+        {
+          title: 'Logo and version fixed in the email test',
+          desc: "The test email now shows the logo and the real app version.",
+          badge: 'Fix'
+        }
+      ]
+    },
+    {
+      version: 'v6.34.0',
+      tag: 'Previous',
       tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
       title: 'Email Invites',
       date: 'November 2026',

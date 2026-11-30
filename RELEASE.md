@@ -1,6 +1,6 @@
 # 🚀 Release Information & Production Build Guide
 
-## Current Application Version: `v6.34.0`
+## Current Application Version: `v6.35.0`
 **Status:** Stable Production Release  
 **Environment:** GCP Cloud Run Container (Vite Node Proxy)  
 **Database/Backend:** Google Firestore + Firebase Authentication
@@ -12,6 +12,16 @@ This document provides complete instructions on how to build, run, and tag this 
 ## 📦 Complete Stable Release & Version History
 
 Below is the consolidated history of Packer Tools, tracing all production rollouts back to the original container deployment.
+
+---
+
+### 🎨 Release: v6.35.0 (Branded Emails, Logo and Version Fix)
+*Released on: November 30, 2026*
+The email test showed a broken logo and an old version number, and the layouts did not look like Packer Tools. Now:
+- **Logo.** Emails use the hosted Packer Tools mark at packer.tools. Logos stored as `data:` images (which Gmail and Apple Mail block) or the old stock-photo placeholder are no longer used; a custom logo only applies if it is a public https URL.
+- **Version.** The email test reads the real app version instead of a hardcoded `v5.21.0`.
+- **New layout.** One shared branded layout (`server/emailBrand.ts`) for the email test, verification code, welcome, beta and organization invitations, and the set-password email: foam-black header with the logo, a tape-style label, one hazard-orange button, plain footer. Other notification emails (checkout receipt, overdue, low stock, newsletter, admin alert) keep their existing layouts and get the logo fix only.
+- Tests: `tests/email-brand.mts` (12 checks).
 
 ---
 

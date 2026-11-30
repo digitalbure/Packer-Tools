@@ -2,6 +2,7 @@ import express from "express";
 import { admin, dbAdmin } from "../firebaseAdmin";
 import { authenticateUser } from "../middleware/auth";
 import { rateLimit, requireAdmin, escapeHtml } from "../middleware/security";
+import { brandedEmail, emailParagraph } from "../emailBrand";
 import { dispatchEmailPayload, safeFrom } from "./email";
 import { AdminUserError, applyOrphanLinks, callerIsSuperAdmin, createManagedUser, findOrphans } from "../admin/userAccounts";
 
@@ -24,16 +25,14 @@ const wrap = (fn: (req: any, res: express.Response) => Promise<any>) => async (r
 const appUrl = () => (process.env.APP_URL || "https://packer.tools").replace(/\/$/, "") + "/";
 
 function passwordLinkEmail(name: string, link: string) {
-  const n = escapeHtml(name);
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
-<body style="font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; background:#dde0dc; padding:32px 12px; margin:0; color:#14181b;">
-  <div style="max-width:520px; margin:0 auto; background:#f2f0e6; border:2px solid #14181b; padding:28px;">
-    <h1 style="margin:0 0 12px; font-size:24px;">Set your Packer Tools password</h1>
-    <p style="font-size:15px; line-height:1.55; margin:0 0 20px;">Hi ${n}, an administrator created a Packer Tools account for you. Choose a password to start using it.</p>
-    <p style="margin:0 0 20px;"><a href="${escapeHtml(link)}" style="background:#ff5500; color:#14181b; border:2px solid #14181b; padding:12px 22px; text-decoration:none; font-weight:700; display:inline-block;">Set your password</a></p>
-    <p style="font-size:13px; color:#4a5257; line-height:1.5; margin:0;">The link works once and expires after a short time. If it has expired, open packer.tools, choose Sign in, then Forgot password, and use this email address. If you did not expect this, ignore this email.</p>
-  </div>
-</body></html>`;
+  return brandedEmail({
+    label: "New account",
+    heading: "Set your Packer Tools password",
+    preheader: "An administrator created your Packer Tools account.",
+    bodyHtml: emailParagraph(`Hi ${escapeHtml(name)}, an administrator created a Packer Tools account for you. Choose a password to start using it.`),
+    cta: { text: "Set your password", href: link },
+    note: "The link works once and expires after a short time. If it has expired, open packer.tools, choose Sign in, then Forgot password, and use this email address. If you did not expect this, ignore this email.",
+  });
 }
 
 router.post(

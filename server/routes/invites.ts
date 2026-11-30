@@ -2,6 +2,7 @@ import express from "express";
 import { dbAdmin } from "../firebaseAdmin";
 import { authenticateUser } from "../middleware/auth";
 import { rateLimit, requireAdmin, escapeHtml } from "../middleware/security";
+import { brandedEmail, emailParagraph } from "../emailBrand";
 import { dispatchEmailPayload, safeFrom } from "./email";
 import { InviteError, prepareBetaInvite, prepareOrgInvite } from "../admin/invites";
 
@@ -20,19 +21,16 @@ const wrap = (fn: (req: any, res: express.Response) => Promise<any>) => async (r
   }
 };
 
-function layout(heading: string, bodyHtml: string, cta: string) {
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
-<body style="font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; background:#dde0dc; padding:32px 12px; margin:0; color:#14181b;">
-  <div style="max-width:520px; margin:0 auto; background:#f2f0e6; border:2px solid #14181b; padding:28px;">
-    <h1 style="margin:0 0 12px; font-size:24px;">${heading}</h1>
-    ${bodyHtml}
-    <p style="margin:20px 0;"><a href="${escapeHtml(appUrl())}" style="background:#ff5500; color:#14181b; border:2px solid #14181b; padding:12px 22px; text-decoration:none; font-weight:700; display:inline-block;">${cta}</a></p>
-    <p style="font-size:13px; color:#4a5257; line-height:1.5; margin:0;">If you did not expect this, you can ignore this email.</p>
-  </div>
-</body></html>`;
+function layout(heading: string, bodyHtml: string, cta: string, label = "Invitation") {
+  return brandedEmail({
+    label, heading, bodyHtml,
+    cta: { text: cta, href: appUrl() },
+    preheader: heading,
+    note: "If you did not expect this, you can ignore this email.",
+  });
 }
 
-const p = (t: string) => `<p style="font-size:15px; line-height:1.55; margin:0 0 12px;">${t}</p>`;
+const p = emailParagraph;
 
 async function send(to: string, subject: string, html: string) {
   const r = await dispatchEmailPayload(to, subject, html, safeFrom("Packer Tools", "no-reply@packer.tools"), "Packer Tools");
