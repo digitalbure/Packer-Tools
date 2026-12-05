@@ -45,8 +45,8 @@ import { db, handleFirestoreError, OperationType } from '../firebase';
 import { authenticatedFetch } from '../lib/api';
 import { kioskApi, KioskApiError, remember as kioskRemember, hasToken as kioskHasToken } from '../lib/kioskApi';
 import { findItem, checkOutItem, checkInItem, parseScannedValue, ItemConflictError, type ItemSource } from '../lib/kioskOps';
-import { describeWarning, type CheckoutWarning } from '../lib/rentalPayment';
-import { rentalWarnings } from '../lib/rentalChecks';
+import { describeWarning, newReturnReport, incidentTypeFor, REPORT_KINDS, type CheckoutWarning, type ReportKind } from '../lib/rentalPayment';
+import { rentalWarnings, logReturnReports } from '../lib/rentalChecks';
 import { triggerGoogleChatAlert } from '../services/googleChat';
 import { GearItem, UserProfile, CheckoutRecord, AdminSettings, Container } from '../types';
 import { offlineSync, OfflineOperation } from '../services/offlineSync';
@@ -764,7 +764,7 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
     orderNumber: string;
     userName: string;
     userEmail: string;
-    items: { id: string; name: string; assetTag: string; category: string; qty: number; isKit?: boolean }[];
+    items: { id: string; name: string; assetTag: string; category: string; qty: number; isKit?: boolean; issue?: string }[];
     createdAt: Date;
     actionType: KioskAction;
     expectedReturnDate?: string;
@@ -836,6 +836,10 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
   // Items going out on a reservation that isn't paid: shown before release, and the operator must confirm.
   const [paymentWarnings, setPaymentWarnings] = useState<CheckoutWarning[]>([]);
   const [releaseUnpaid, setReleaseUnpaid] = useState(false);
+  // Check-in: problems the person returning the gear reports, per item, and the one being written now.
+  type ReportDraft = { kind: ReportKind; note: string; repair: boolean };
+  const [returnReports, setReturnReports] = useState<Record<string, ReportDraft>>({});
+  const [reportEditing, setReportEditing] = useState<({ itemId: string } & ReportDraft) | null>(null);
   const [currentTime, setCurrentTime] = useState(new Date());
   
   const [isConfigOpen, setIsConfigOpen] = useState(false);
@@ -1764,8 +1768,45 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
         });
       }
 
+      // Problems reported for returned items. The items are already checked in, so a failure here only warns.
+      const reports = cart
+        .filter(({ item }) => returnReports[item.id])
+        .map(({ item }) => ({ gearId: item.id, gearName: item.name, ...returnReports[item.id] }));
+      const reportedBy = guestInfo.name || initialUser?.displayName || 'Terminal Guest';
+      if (reports.length) {
+        try {
+          if (!isOnline) {
+            for (const r of reports) {
+              const report = newReturnReport({ ...r, reportedBy });
+              if (typeof report === 'string') continue;
+              const incidentId = 'inc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+              await offlineSync.queueOperation({
+                type: 'set', collectionPath: ['users', targetUid, 'gearLibrary', r.gearId, 'incidents', incidentId], docId: incidentId,
+                data: { gearId: r.gearId, type: incidentTypeFor(report.kind), description: report.note, date: report.reportedAt.slice(0, 10), severity: report.repair ? 'high' : 'medium', resolved: false, createdAt: report.reportedAt, reportedBy, reportedVia: 'kiosk' },
+                label: `Problem reported on ${r.gearName} (Offline)`,
+              });
+              if (report.repair) {
+                await offlineSync.queueOperation({
+                  type: 'update', collectionPath: ['users', targetUid, 'gearLibrary', r.gearId], docId: r.gearId,
+                  data: { status: 'maintenance' }, label: `Set ${r.gearName} to maintenance (Offline)`,
+                });
+              }
+            }
+          } else if (viaApiNow) {
+            await kioskApi.returnReports({ reports, holder: { name: reportedBy } });
+          } else {
+            await logReturnReports(targetUid, reports, reportedBy);
+          }
+        } catch (err) {
+          console.error(err);
+          toast.warning(`The items are checked in, but the problem reports weren't saved. ${err instanceof Error ? err.message : ''} Tell the owner.`.trim());
+        }
+        const issues = new Map(reports.map(r => [r.gearId, `${REPORT_KINDS.find(k => k.value === r.kind)?.label}: ${r.note}${r.repair ? ' (needs repair)' : ''}`]));
+        checkinItems.forEach(it => { if (issues.has(it.id)) it.issue = issues.get(it.id); });
+      }
+
       if (initialUser?.orgId) {
-        const itemNames = checkinItems.map(it => `• ${it.name} [${it.assetTag}]`).join('\n');
+        const itemNames = checkinItems.map(it => `• ${it.name} [${it.assetTag}]${it.issue ? `. Reported: ${it.issue}` : ''}`).join('\n');
         triggerGoogleChatAlert(
           initialUser.orgId,
           'checkin',
@@ -1954,6 +1995,8 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
     setReleaseOfficerName('');
     setCart([]);
     setLastOrderReceipt(null);
+    setReturnReports({});
+    setReportEditing(null);
   };
 
   const isFullscreen = window.location.hash.includes('fullscreen=true');
@@ -4119,9 +4162,12 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
               <div className="space-y-3 max-h-[35vh] overflow-y-auto pr-2 custom-scrollbar">
                 {cart.map(({ item, qty }) => {
                   const statusInfo = getStatusDisplay(item.status);
+                  const canReport = action === 'checkin' && activeSourceType !== 'customInventory';
+                  const report = returnReports[item.id];
+                  const editing = reportEditing?.itemId === item.id ? reportEditing : null;
                   return (
-                    <div 
-                      key={item.id} 
+                    <div key={item.id} className="space-y-2">
+                    <div
                       className="flex items-center justify-between p-4 md:p-6 bg-neutral-50 rounded-[2rem] border border-neutral-100 shadow-sm"
                     >
                       <div className="flex items-center gap-4 min-w-0">
@@ -4187,6 +4233,63 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
                         </button>
                       </div>
                     </div>
+                    {canReport && !editing && (
+                      report ? (
+                        <div className="mx-4 flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-2xl border-2 border-amber-500 bg-amber-50 text-left">
+                          <p className="text-sm text-amber-900 min-w-0">
+                            <strong>{REPORT_KINDS.find(k => k.value === report.kind)?.label}:</strong> {report.note}{report.repair ? ' (needs repair)' : ''}
+                          </p>
+                          <div className="flex gap-2">
+                            <button type="button" onClick={() => setReportEditing({ itemId: item.id, ...report })} className="px-3 py-2 rounded-xl bg-white border border-amber-300 text-xs font-bold text-neutral-800">Edit</button>
+                            <button type="button" onClick={() => setReturnReports(prev => { const next = { ...prev }; delete next[item.id]; return next; })} className="px-3 py-2 rounded-xl bg-white border border-amber-300 text-xs font-bold text-neutral-800">Remove</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button type="button" onClick={() => setReportEditing({ itemId: item.id, kind: 'damage', note: '', repair: false })} className="mx-4 px-4 py-2 rounded-xl bg-white border border-neutral-200 text-xs font-bold text-neutral-700 hover:bg-neutral-50">
+                          Report a problem with this item
+                        </button>
+                      )
+                    )}
+                    {canReport && editing && (
+                      <div className="mx-4 p-4 rounded-2xl border-2 border-neutral-900 bg-white space-y-3 text-left">
+                        <p className="text-sm font-black text-neutral-900">What's wrong with {item.name}?</p>
+                        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Kind of problem">
+                          {REPORT_KINDS.map(k => (
+                            <button
+                              key={k.value} type="button" role="radio" aria-checked={editing.kind === k.value}
+                              onClick={() => setReportEditing({ ...editing, kind: k.value })}
+                              className={`px-4 py-2 rounded-xl text-sm font-bold border-2 ${editing.kind === k.value ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-200 bg-white text-neutral-700'}`}
+                            >
+                              {k.label}
+                            </button>
+                          ))}
+                        </div>
+                        <label className="block space-y-1">
+                          <span className="text-xs font-bold text-neutral-600">Describe it</span>
+                          <input
+                            type="text" maxLength={300} autoFocus value={editing.note}
+                            onChange={(e) => setReportEditing({ ...editing, note: e.target.value })}
+                            placeholder={editing.kind === 'missing' ? 'e.g. Lens cap not returned' : editing.kind === 'cleaning' ? 'e.g. Sand in the case' : 'e.g. Cracked LCD screen'}
+                            className="w-full px-4 py-3 rounded-xl border-2 border-neutral-200 focus:border-neutral-900 outline-none text-base"
+                          />
+                        </label>
+                        <label className="flex items-start gap-3 text-sm font-bold text-neutral-800 cursor-pointer">
+                          <input type="checkbox" checked={editing.repair} onChange={(e) => setReportEditing({ ...editing, repair: e.target.checked })} className="mt-0.5 w-5 h-5 accent-neutral-900" />
+                          <span>It needs repair before anyone uses it again</span>
+                        </label>
+                        <div className="flex gap-2">
+                          <button
+                            type="button" disabled={!editing.note.trim()}
+                            onClick={() => { setReturnReports(prev => ({ ...prev, [item.id]: { kind: editing.kind, note: editing.note.trim(), repair: editing.repair } })); setReportEditing(null); }}
+                            className="px-5 py-3 rounded-xl bg-neutral-900 text-white text-sm font-black disabled:opacity-30"
+                          >
+                            Save report
+                          </button>
+                          <button type="button" onClick={() => setReportEditing(null)} className="px-5 py-3 rounded-xl bg-neutral-100 text-neutral-700 text-sm font-bold">Cancel</button>
+                        </div>
+                      </div>
+                    )}
+                    </div>
                   );
                 })}
                 {cart.length === 0 && (
@@ -4208,7 +4311,7 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
                 </button>
                 <button
                   type="button"
-                  disabled={cart.length === 0}
+                  disabled={cart.length === 0 || !!reportEditing}
                   onClick={() => setStep('user_details')}
                   className="flex-[1.5] py-4 md:py-5 bg-black text-white hover:scale-105 transition rounded-2xl text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2 shadow-xl disabled:opacity-30 disabled:hover:scale-100"
                 >
@@ -4288,6 +4391,7 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
                             <Tag size={10} />
                             {it.assetTag}
                           </p>
+                          {it.issue && <p className="text-xs text-amber-800 font-bold mt-1">Reported: {it.issue}</p>}
                         </div>
                         <div className="flex items-center shrink-0 ml-4 font-mono">
                           <span className="px-2.5 py-1 bg-neutral-200 text-neutral-800 font-black rounded-lg text-xs leading-none">QTY: {it.qty}</span>

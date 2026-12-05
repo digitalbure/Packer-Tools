@@ -2,7 +2,7 @@ import { FieldPath, FieldValue, type CollectionReference, type DocumentReference
 import { dbAdmin } from "../firebaseAdmin";
 import { KioskError, type KioskContext } from "./store";
 import { ownerHasFeature } from "./entitlements";
-import { checkoutWarnings, todayIso } from "../../src/lib/rentalPayment";
+import { checkoutWarnings, incidentTypeFor, newReturnReport, recentBookingFor, todayIso, MAX_RETURN_REPORTS, type ReturnReport } from "../../src/lib/rentalPayment";
 
 /**
  * Server-side kiosk operations. Every function takes a KioskContext (ownerUid + terminalId) that comes from a
@@ -352,4 +352,44 @@ export async function rentalCheck(ctx: KioskContext, spec: SourceSpec & { items?
     snap.docs.forEach(d => { const b = d.data(); if (b.ownerId === ctx.ownerUid) bookings.push({ id: d.id, ...b }); });
   }
   return { warnings: checkoutWarnings(bookings, items, today) };
+}
+
+/**
+ * Problems reported at check-in (after the items are back). Each one is logged on the item's history (incidents),
+ * the item is set to maintenance when it needs repair, and the report is added to the reservation the item came
+ * back from so the owner can turn it into a charge. Library items only; nothing here charges anyone.
+ */
+export async function logReturnReports(ctx: KioskContext, spec: SourceSpec & { reports?: any[]; holder?: { name?: string } }, today = todayIso()) {
+  if (spec.source === "inventory") return { logged: 0, linked: 0 };
+  const reportedBy = str(spec.holder?.name, 100) || "Kiosk";
+  const raw = (Array.isArray(spec.reports) ? spec.reports : []).slice(0, MAX_ITEMS);
+  const col = dbAdmin.collection("users").doc(ctx.ownerUid).collection("gearLibrary");
+  let logged = 0, linked = 0;
+  for (const r of raw) {
+    const report = newReturnReport({ ...r, reportedBy });
+    if (typeof report === "string") throw new KioskError(400, report);
+    const item = await col.doc(report.gearId).get();
+    if (!item.exists) continue;
+    const full: ReturnReport = { ...report, gearName: str(item.data()?.name, 120) || report.gearName };
+    const incident = await col.doc(report.gearId).collection("incidents").add({
+      gearId: report.gearId, type: incidentTypeFor(report.kind), description: report.note, date: today, severity: report.repair ? "high" : "medium",
+      resolved: false, createdAt: report.reportedAt, reportedBy, reportedVia: "kiosk", terminalId: ctx.terminalId,
+    });
+    full.incidentId = incident.id;
+    if (report.repair) await col.doc(report.gearId).update({ status: "maintenance", updatedAt: new Date().toISOString() });
+    logged++;
+    const snap = await dbAdmin.collection("gearBookings").where("gearId", "==", report.gearId).get();
+    const booking = recentBookingFor(snap.docs.map(d => ({ id: d.id, ...d.data() })).filter((b: any) => b.ownerId === ctx.ownerUid), report.gearId, today);
+    if (!booking) continue;
+    const ref = dbAdmin.collection("gearBookings").doc(booking.id);
+    const added = await dbAdmin.runTransaction(async tx => {
+      const b = (await tx.get(ref)).data();
+      const list: ReturnReport[] = Array.isArray(b?.returnReports) ? b!.returnReports : [];
+      if (!b || b.ownerId !== ctx.ownerUid || list.length >= MAX_RETURN_REPORTS) return false;
+      tx.update(ref, { returnReports: [...list, full] });
+      return true;
+    });
+    if (added) linked++;
+  }
+  return { logged, linked };
 }

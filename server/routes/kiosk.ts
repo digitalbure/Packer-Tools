@@ -90,6 +90,10 @@ router.post("/api/kiosk/checkin", requireKiosk, writeLimit, wrap(async (req, res
   res.json(await ops.checkinItems(req.kiosk, { ...(req.body || {}), ...sourceOf(req.body || {}) }));
 }));
 
+router.post("/api/kiosk/return-reports", requireKiosk, writeLimit, wrap(async (req, res) => {
+  res.json(await ops.logReturnReports(req.kiosk, { ...(req.body || {}), ...sourceOf(req.body || {}) }));
+}));
+
 router.post("/api/kiosk/orders", requireKiosk, writeLimit, wrap(async (req, res) => {
   res.status(201).json(await ops.createOrder(req.kiosk, req.body || {}));
 }));

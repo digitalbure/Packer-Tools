@@ -1,6 +1,6 @@
 # 🚀 Release Information & Production Build Guide
 
-## Current Application Version: `v6.38.0`
+## Current Application Version: `v6.39.0`
 **Status:** Stable Production Release  
 **Environment:** GCP Cloud Run Container (Vite Node Proxy)  
 **Database/Backend:** Google Firestore + Firebase Authentication
@@ -14,6 +14,15 @@ This document provides complete instructions on how to build, run, and tag this 
 Below is the consolidated history of Packer Tools, tracing all production rollouts back to the original container deployment.
 
 ---
+
+### 🛠️ Release: v6.39.0 (Report Problems at Kiosk Check-In)
+*Released on: December 5, 2026*
+Damage could only be logged by the owner at manual check-in or in Listings. Now the person returning gear at the kiosk can report it, and the owner decides what to charge.
+- **At kiosk check-in**, each item on the review screen has "Report a problem with this item": damaged, part missing, needs cleaning or something else, a description, and "It needs repair before anyone uses it again". There's no amount: pricing stays with the owner. The report shows on the return receipt and in the Google Chat alert. Not offered for custom inventories (their items have no history or reservations).
+- **Where it goes:** each report is logged on the item's own history (incidents, marked as from the kiosk and who reported it); "needs repair" sets the item to maintenance after it's checked in; and the report is added to the reservation the item came back from (up to 30 days after it ended). Paired kiosks use the new `POST /api/kiosk/return-reports` (owner from the terminal token); kiosks signed in as the owner write directly; offline, the history entry and maintenance status are queued and sync later (the reservation link needs a connection). The check-in itself never fails over a report: if saving it fails, the kiosk says so.
+- **In Listings**, open reports show on the reservation with "Charge for this" (opens the charge form filled in from the report, and links the charge to the same history entry) and "No charge". Charged and dismissed reports stay on the reservation and the item's history.
+- **Rules:** a new reservation also can't carry `returnReports`. Deploy the Firestore rules.
+- Tests: 13 new checks in `tests/rental-payment.mts` (47 in all, including the kiosk server path against the emulator) and 1 in `tests/gear-bookings-rules-e2e.mts` (13).
 
 ### 🧾 Release: v6.38.0 (Payment Check at Check-Out, After-Hire Charges to Frilensa)
 *Released on: December 5, 2026*

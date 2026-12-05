@@ -245,11 +245,11 @@ service cloud.firestore {
              data.endDate is string;
     }
 
-    // A renter's new reservation can't arrive already paid, free, linked to Frilensa or carrying charges: the
+    // A renter's new reservation can't arrive already paid, free, linked to Frilensa or carrying charges or reports: the
     // check-out payment warning trusts these fields. Only the owner (or an admin) sets them; Frilensa's status
     // comes from the server (signed webhooks, Admin SDK).
     function gearBookingCreateTrusted(data) {
-      return !data.keys().hasAny(['frilensa', 'frilensaQuote', 'charges', 'frilensaCharges', 'frilensaChargesPending']) &&
+      return !data.keys().hasAny(['frilensa', 'frilensaQuote', 'charges', 'frilensaCharges', 'frilensaChargesPending', 'returnReports']) &&
              (isOwner(data.ownerId) || isAdmin() || !('paymentStatus' in data) || !(data.paymentStatus in ['Deposit Paid', 'Free']));
     }
 

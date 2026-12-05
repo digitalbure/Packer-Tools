@@ -25,8 +25,29 @@ export default function WhatsNewModal({ isOpen, onClose }: WhatsNewModalProps) {
 
   const releases = [
     {
-      version: 'v6.38.0',
+      version: 'v6.39.0',
       tag: 'Latest',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'Report Problems at Kiosk Returns',
+      date: 'December 2026',
+      icon: Mail,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'Report damage when gear comes back',
+          desc: "At kiosk check-in, the person returning gear can report damage, a missing part or cleaning for any item, and mark it as needing repair.",
+          badge: 'New'
+        },
+        {
+          title: 'Turn a report into a charge',
+          desc: "Reports show on the reservation in Listings. Charge for one, or mark it as no charge. Every report is kept on the item's history.",
+          badge: 'New'
+        }
+      ]
+    },
+    {
+      version: 'v6.38.0',
+      tag: 'Previous',
       tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
       title: 'Payment Checks and After-Hire Charges',
       date: 'December 2026',

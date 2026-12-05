@@ -33,6 +33,7 @@ check("a renter can't create it with a Frilensa stage", await denied(setDoc(ref(
 check("a renter can't create it with a quote", await denied(setDoc(ref("r6"), { ...base, frilensaQuote: { number: "QT-1" } })));
 check("a renter can't create it with charges", await denied(setDoc(ref("r7"), { ...base, charges: [] })));
 check("a renter can't create it with charges invoices", await denied(setDoc(ref("r8"), { ...base, frilensaCharges: [] })));
+check("a renter can't create it with return reports", await denied(setDoc(ref("r9"), { ...base, returnReports: [] })));
 check("a renter can't mark it paid afterwards", await denied(updateDoc(ref("r1"), { paymentStatus: "Deposit Paid" })));
 
 await signOut(auth);

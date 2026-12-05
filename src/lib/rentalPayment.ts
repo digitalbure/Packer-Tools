@@ -178,3 +178,57 @@ export function parseChargesReference(ref: unknown): { bookingId: string; n: num
   const m = String(ref ?? '').match(/^([^:]{1,160}):charges:(\d{1,4})$/);
   return m ? { bookingId: m[1], n: Number(m[2]) } : null;
 }
+
+// ---------- Problems reported when gear comes back (kiosk check-in) ----------
+
+export type ReportKind = 'damage' | 'missing' | 'cleaning' | 'other';
+export const REPORT_KINDS: { value: ReportKind; label: string }[] = [
+  { value: 'damage', label: 'Damaged' },
+  { value: 'missing', label: 'Part missing' },
+  { value: 'cleaning', label: 'Needs cleaning' },
+  { value: 'other', label: 'Something else' },
+];
+
+/** What the person returning the gear said; the owner decides later whether it becomes a charge. */
+export interface ReturnReport {
+  id: string;
+  gearId: string;
+  gearName: string;
+  kind: ReportKind;
+  note: string;
+  /** The item was set to maintenance so it can't go out again until it's looked at. */
+  repair: boolean;
+  reportedBy: string;
+  reportedAt: string;
+  via: 'kiosk';
+  incidentId?: string;
+  /** Set when the owner turns it into a charge, or dismisses it. */
+  chargeId?: string;
+  dismissed?: boolean;
+}
+
+export const MAX_RETURN_REPORTS = 50;
+/** Incident type on the item's own history for each kind of report. */
+export const incidentTypeFor = (kind: ReportKind) => (kind === 'damage' ? 'damage' : kind === 'missing' ? 'loss' : 'other');
+
+/** Checks and tidies one report; returns an error message instead when it isn't valid. */
+export function newReturnReport(input: { gearId?: unknown; gearName?: unknown; kind?: unknown; note?: unknown; repair?: unknown; reportedBy?: unknown }, now = new Date()): ReturnReport | string {
+  const kind = REPORT_KINDS.some(k => k.value === input.kind) ? (input.kind as ReportKind) : null;
+  if (!kind) return 'Choose what the problem is.';
+  const gearId = String(input.gearId ?? '');
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(gearId)) return 'Unknown item.';
+  const note = String(input.note ?? '').trim().slice(0, 300);
+  if (!note) return 'Describe the problem, for example "Cracked LCD screen".';
+  return {
+    id: `rpt_${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
+    gearId, gearName: String(input.gearName ?? '').trim().slice(0, 120) || 'Item', kind, note, repair: input.repair === true,
+    reportedBy: String(input.reportedBy ?? '').trim().slice(0, 100) || 'Kiosk', reportedAt: now.toISOString(), via: 'kiosk',
+  };
+}
+
+/** Reports the owner hasn't dealt with yet. */
+export const openReturnReports = (b: any): ReturnReport[] =>
+  (Array.isArray(b?.returnReports) ? b.returnReports : []).filter((r: ReturnReport) => !r.chargeId && !r.dismissed);
+
+/** Charge kind to start from when turning a report into a charge. */
+export const chargeKindForReport = (kind: ReportKind): ChargeKind => (kind === 'other' ? 'other' : kind);

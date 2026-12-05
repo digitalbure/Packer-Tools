@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Trash2 } from 'lucide-react';
-import { bookingPayment, chargeKindLabel, chargesSummary } from '../lib/rentalPayment';
-import { addRentalCharge, removeRentalCharge } from '../lib/rentalChecks';
+import { bookingPayment, chargeKindForReport, chargeKindLabel, chargesSummary, openReturnReports, REPORT_KINDS } from '../lib/rentalPayment';
+import { addRentalCharge, dismissReturnReport, removeRentalCharge } from '../lib/rentalChecks';
 import { invoiceChargesInFrilensa } from '../lib/frilensa';
 import RentalChargeFields, { emptyCharge, type ChargeDraft } from './RentalChargeFields';
 
@@ -20,6 +20,9 @@ export default function ReservationCharges({ booking, ownerUid }: { booking: any
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<ChargeDraft>(emptyCharge());
   const [busy, setBusy] = useState<'' | 'add' | 'invoice' | string>('');
+  // Set while the form is turning a problem reported at check-in into a charge.
+  const [fromReport, setFromReport] = useState<string | null>(null);
+  const reports = openReturnReports(booking);
   const { charges, pending, total, pendingTotal } = chargesSummary(booking);
   const invoices: any[] = Array.isArray(booking.frilensaCharges) ? booking.frilensaCharges : [];
   const payment = bookingPayment(booking);
@@ -28,10 +31,11 @@ export default function ReservationCharges({ booking, ownerUid }: { booking: any
   const save = async () => {
     setBusy('add');
     try {
-      await addRentalCharge(ownerUid, booking.id, { kind: draft.kind, gearId: String(booking.gearId || ''), gearName: String(booking.gearName || 'Item'), description: draft.description, amount: draft.amount });
+      await addRentalCharge(ownerUid, booking.id, { kind: draft.kind, gearId: String(booking.gearId || ''), gearName: String(booking.gearName || 'Item'), description: draft.description, amount: draft.amount, ...(fromReport ? { reportId: fromReport } : {}) });
       toast.success('Charge added.');
       setDraft(emptyCharge());
       setAdding(false);
+      setFromReport(null);
     } catch (e: any) {
       toast.error(e?.message || 'The charge could not be saved.');
     } finally {
@@ -45,6 +49,17 @@ export default function ReservationCharges({ booking, ownerUid }: { booking: any
       await removeRentalCharge(ownerUid, booking.id, chargeId);
     } catch (e: any) {
       toast.error(e?.message || 'The charge could not be removed.');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const dismiss = async (reportId: string) => {
+    setBusy(reportId);
+    try {
+      await dismissReturnReport(ownerUid, booking.id, reportId);
+    } catch (e: any) {
+      toast.error(e?.message || 'The report could not be dismissed.');
     } finally {
       setBusy('');
     }
@@ -75,7 +90,24 @@ export default function ReservationCharges({ booking, ownerUid }: { booking: any
         )}
       </div>
 
-      {charges.length === 0 && !adding && (
+      {reports.map(r => (
+        <div key={r.id} className="mk__note" style={{ display: 'grid', gap: '.5rem', borderColor: 'var(--hazard)' }}>
+          <span>
+            <strong style={{ color: 'var(--ink)' }}>Reported at return</strong> by {r.reportedBy}, {r.reportedAt.slice(0, 10)}: {REPORT_KINDS.find(k => k.value === r.kind)?.label}. {r.note}{r.repair ? ' Set to maintenance.' : ''}
+          </span>
+          {!done && (
+            <div style={{ display: 'flex', gap: '.5rem' }}>
+              <button type="button" className="mk__btn mk__btn--primary" style={btnSm} disabled={adding}
+                onClick={() => { setFromReport(r.id); setDraft({ kind: chargeKindForReport(r.kind), description: r.note, amount: '' }); setAdding(true); }}>
+                Charge for this
+              </button>
+              <button type="button" className="mk__btn" style={btnSm} disabled={busy === r.id} onClick={() => dismiss(r.id)}>No charge</button>
+            </div>
+          )}
+        </div>
+      ))}
+
+      {charges.length === 0 && !adding && reports.length === 0 && (
         <p style={{ margin: 0 }}>None. Add damage, a missing item or a late return here, or when you check the gear in.</p>
       )}
 
@@ -103,7 +135,7 @@ export default function ReservationCharges({ booking, ownerUid }: { booking: any
           <RentalChargeFields idPrefix={`charge-${booking.id}`} value={draft} onChange={setDraft} currency={booking.currency} inputClass="bk__input" labelClass="mk__label" />
           <div style={{ display: 'flex', gap: '.5rem' }}>
             <button type="button" className="mk__btn mk__btn--primary" style={btnSm} onClick={save} disabled={busy === 'add'}>{busy === 'add' ? 'Saving' : 'Save charge'}</button>
-            <button type="button" className="mk__btn" style={btnSm} onClick={() => { setAdding(false); setDraft(emptyCharge()); }}>Cancel</button>
+            <button type="button" className="mk__btn" style={btnSm} onClick={() => { setAdding(false); setDraft(emptyCharge()); setFromReport(null); }}>Cancel</button>
           </div>
         </div>
       )}

@@ -4,7 +4,7 @@
  */
 import {
   activeBookingFor, bookingPayment, chargesReference, chargesSummary, checkoutWarnings, describeWarning, newCharge,
-  parseChargesReference, recentBookingFor,
+  parseChargesReference, recentBookingFor, newReturnReport, openReturnReports, incidentTypeFor,
 } from "../src/lib/rentalPayment";
 
 let pass = 0, failed = 0;
@@ -61,6 +61,15 @@ check("totals: all, and what still needs invoicing", sum.total === 125.15 && sum
 check("charges references round-trip", JSON.stringify(parseChargesReference(chargesReference("Abc123", 3))) === JSON.stringify({ bookingId: "Abc123", n: 3 }));
 check("a rental's own reference isn't a charges reference", parseChargesReference("Abc123") === null && parseChargesReference("a:b:charges:1") === null);
 
+// ---- problems reported at check-in ----
+const rp = newReturnReport({ gearId: "cam", gearName: " FX6 ", kind: "damage", note: " Cracked LCD ", repair: true, reportedBy: " Jo " });
+check("a report is tidied", typeof rp === "object" && rp.note === "Cracked LCD" && rp.gearName === "FX6" && rp.repair === true && rp.reportedBy === "Jo" && rp.via === "kiosk" && rp.id.startsWith("rpt_"), JSON.stringify(rp));
+check("a report needs a kind and a note", typeof newReturnReport({ gearId: "cam", kind: "fire", note: "x" }) === "string" && typeof newReturnReport({ gearId: "cam", kind: "damage", note: " " }) === "string");
+check("a report needs a valid item id", typeof newReturnReport({ gearId: "a/b", kind: "damage", note: "x" }) === "string");
+check("repair is only on when asked", typeof rp === "object" && (newReturnReport({ gearId: "cam", kind: "other", note: "x", repair: "yes" }) as any).repair === false);
+check("open reports leave out charged and dismissed ones", openReturnReports({ returnReports: [{ id: "a" }, { id: "b", chargeId: "c" }, { id: "d", dismissed: true }] }).map(r => r.id).join() === "a");
+check("missing parts go on the item's history as a loss", incidentTypeFor("missing") === "loss" && incidentTypeFor("damage") === "damage" && incidentTypeFor("cleaning") === "other");
+
 // ---- kiosk: the server check ----
 if (process.env.FIRESTORE_EMULATOR_HOST) {
   const { dbAdmin } = await import("../server/firebaseAdmin");
@@ -73,6 +82,27 @@ if (process.env.FIRESTORE_EMULATOR_HOST) {
   const out = await ops.rentalCheck(ctx, { items: [{ id: "rpCam", name: "FX6" }, { id: "rpLens", name: "Lens" }, { id: "bad/id" } as any] });
   check("kiosk: warns for the owner's unpaid reservation only", out.warnings.length === 1 && out.warnings[0].bookingId === "rpb1", JSON.stringify(out));
   check("kiosk: another owner's booking for the same id never counts", !out.warnings.some(w => w.bookingId === "rpb3"));
+  // problems reported at check-in, through the paired kiosk
+  const lib = dbAdmin.collection("users").doc("rpOwner").collection("gearLibrary");
+  await lib.doc("rpCam").set({ name: "FX6", status: "available" });
+  await lib.doc("rpLens").set({ name: "Lens", status: "available" });
+  const logged = await ops.logReturnReports(ctx, { holder: { name: "Jo" }, reports: [
+    { gearId: "rpCam", kind: "damage", note: "Cracked LCD", repair: true },
+    { gearId: "rpLens", kind: "cleaning", note: "Sand in the case" },
+    { gearId: "notMine", kind: "damage", note: "x" },
+  ] });
+  check("kiosk reports: logged for the owner's items, linked to reservations", logged.logged === 2 && logged.linked === 2, JSON.stringify(logged));
+  const inc = await lib.doc("rpCam").collection("incidents").get();
+  const incData = inc.docs[0]?.data();
+  check("kiosk reports: on the item's history, marked as from the kiosk", inc.size === 1 && incData?.type === "damage" && incData?.description === "Cracked LCD" && incData?.reportedBy === "Jo" && incData?.reportedVia === "kiosk" && incData?.severity === "high");
+  check("kiosk reports: needs repair sets the item to maintenance; others stay available", (await lib.doc("rpCam").get()).data()?.status === "maintenance" && (await lib.doc("rpLens").get()).data()?.status === "available");
+  const rb1 = (await dbAdmin.collection("gearBookings").doc("rpb1").get()).data()!;
+  check("kiosk reports: on the reservation, with the history id and who reported it", rb1.returnReports?.length === 1 && rb1.returnReports[0].incidentId === inc.docs[0].id && rb1.returnReports[0].gearName === "FX6" && rb1.returnReports[0].reportedBy === "Jo");
+  check("kiosk reports: another owner's reservation for the same id gets nothing", !(await dbAdmin.collection("gearBookings").doc("rpb3").get()).data()?.returnReports);
+  let bad = false;
+  try { await ops.logReturnReports(ctx, { reports: [{ gearId: "rpCam", kind: "damage", note: "" }] }); } catch (e: any) { bad = e.status === 400; }
+  check("kiosk reports: a report without a note is refused", bad);
+  check("kiosk reports: a custom inventory logs nothing", (await ops.logReturnReports(ctx, { source: "inventory", inventoryId: "x", reports: [{ gearId: "rpCam", kind: "damage", note: "x" }] })).logged === 0);
   check("kiosk: a custom inventory has no reservations", (await ops.rentalCheck(ctx, { source: "inventory", inventoryId: "x", items: [{ id: "rpCam" }] })).warnings.length === 0);
 }
 
