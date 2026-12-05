@@ -1,6 +1,6 @@
 # 🚀 Release Information & Production Build Guide
 
-## Current Application Version: `v6.37.0`
+## Current Application Version: `v6.38.0`
 **Status:** Stable Production Release  
 **Environment:** GCP Cloud Run Container (Vite Node Proxy)  
 **Database/Backend:** Google Firestore + Firebase Authentication
@@ -14,6 +14,16 @@ This document provides complete instructions on how to build, run, and tag this 
 Below is the consolidated history of Packer Tools, tracing all production rollouts back to the original container deployment.
 
 ---
+
+### 🧾 Release: v6.38.0 (Payment Check at Check-Out, After-Hire Charges to Frilensa)
+*Released on: December 5, 2026*
+Closes the two gaps between gear and money: gear can no longer leave on an unpaid reservation without someone saying so, and damage, missing items and late returns can be billed through Frilensa. Works with Frilensa v4.28.0 and later (checked against v4.45.0; the integration contract is unchanged).
+- **Payment warning at check-out.** When an item goes out on a reservation (from the day before it starts to its end date) that isn't paid, the kiosk's release step and manual check-out list it ("FX6: Jo, 2026-12-05 to 2026-12-07. Invoiced in Frilensa, not paid (120.00 owed).") and the release button stays off until the operator ticks "I've checked the payment and want to release it anyway". The override is written into the check-out notes. Payment comes from Frilensa when the reservation is linked (its webhook stage), otherwise from the owner's Mark paid; free and cancelled reservations don't warn, and part paid warns with the balance. Paired kiosks ask the server (`POST /api/kiosk/rental-check`, owner taken from the terminal token); signed-in devices read the owner's reservations. If the reservations can't be read the check-out goes ahead as before. Manual check-out of a sales-and-rentals list still awaiting payment warns the same way.
+- **After-hire charges.** Charges (damage, missing item, late return, cleaning, other) live on the reservation. Add them when checking gear in by hand ("Log damage or a charge", matched to the reservation the item came back from, up to 30 days after it ended) or from the reservation in Listings → Gear bookings. Damage and missing items are also logged on the item's own history (incidents). With no reservation, damage is logged on the item only.
+- **Invoice charges in Frilensa.** "Invoice charges in Frilensa" puts the uninvoiced charges on a new draft invoice (one line each, to the rental's client) with its own reference `<booking id>:charges:<n>`, so a retry never doubles it and later charges go on the next invoice. Two presses can't run at once (a lease); after a failure the same batch is retried under the same reference. The invoice shows on the reservation with "Review and send in Frilensa", and its part paid and paid status arrive by webhook without touching the rental's own stage. Charges on an invoice can't be removed in Packer Tools. New `POST /api/integrations/frilensa/charges`.
+- **Fiji first.** Profile → Frilensa explains that new Frilensa accounts open in Fiji first (Frilensa v4.44.0), so people elsewhere know before they connect.
+- **Security fix (rules).** A renter creating a reservation could set it to "Deposit Paid", "Free" or a Frilensa stage, which the payment warning would have trusted. New reservations now can't carry `frilensa`, `frilensaQuote`, `charges`, `frilensaCharges` or `frilensaChargesPending`, and only the owner or an admin can create one as paid or free. **Deploy the Firestore rules** (`firebase deploy --only firestore:rules`).
+- Tests: `tests/rental-payment.mts` (34 checks), `tests/gear-bookings-rules-e2e.mts` (12 checks, in `npm run test:rules`), and 17 new checks in `tests/frilensa-integration.mts` (101 in all).
 
 ### 🔗 Release: v6.37.0 (Connect Frilensa: Billing Back End, Per the Integration Contract)
 *Released on: November 30, 2026*

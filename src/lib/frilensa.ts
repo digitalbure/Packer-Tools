@@ -38,6 +38,10 @@ export const disconnectFrilensa = () => authenticatedFetch('/api/integrations/fr
 export interface FrilensaQuote { id: string; number: string; total: number | null; appUrl?: string }
 export const quoteInFrilensa = (bookingId: string) =>
   authenticatedFetch('/api/integrations/frilensa/quote', send('POST', { bookingId })).then(r => json<{ quote: FrilensaQuote }>(r)).then(r => r.quote);
+export interface FrilensaChargesInvoice { n: number; id: string; number: string; total: number | null; appUrl?: string; status?: string; amountPaid?: number; onlineUrl?: string }
+/** Puts a rental's uninvoiced after-hire charges on a draft invoice in Frilensa (the user sends it from Frilensa). */
+export const invoiceChargesInFrilensa = (bookingId: string) =>
+  authenticatedFetch('/api/integrations/frilensa/charges', send('POST', { bookingId })).then(r => json<{ invoice: FrilensaChargesInvoice }>(r)).then(r => r.invoice);
 export const saveFrilensaWebhookSecret = (secret: string) =>
   authenticatedFetch('/api/integrations/frilensa/webhook', send('PUT', { secret })).then(r => json<{ url: string }>(r));
 export const sendFrilensaGearChanges = (upserts: string[], removes: string[]) =>

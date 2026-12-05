@@ -15,9 +15,12 @@ import {
   Plus
 } from 'lucide-react';
 import { db } from '../firebase';
-import { doc, updateDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, updateDoc, collection, query, where, getDocs, addDoc } from 'firebase/firestore';
 import { toast } from 'sonner';
 import { logActivity } from '../services/activityLog';
+import { describeWarning, recentBookingFor, type CheckoutWarning } from '../lib/rentalPayment';
+import { addRentalCharge, loadGearBookings, rentalWarnings } from '../lib/rentalChecks';
+import RentalChargeFields, { emptyCharge, type ChargeDraft } from './RentalChargeFields';
 
 interface Contact {
   id: string;
@@ -48,6 +51,26 @@ export default function ManualCheckoutModal({ type, data, user, onClose, onSucce
   const [selectedAssignee, setSelectedAssignee] = useState<{ id: string; name: string; email?: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  // Check-out: reservations for this item that aren't paid. Check-in: the reservation it came back from, for charges.
+  const [paymentWarnings, setPaymentWarnings] = useState<CheckoutWarning[]>([]);
+  const [releaseUnpaid, setReleaseUnpaid] = useState(false);
+  const [returnBooking, setReturnBooking] = useState<any | null>(null);
+  const [logCharge, setLogCharge] = useState(false);
+  const [chargeDraft, setChargeDraft] = useState<ChargeDraft>(emptyCharge());
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    let live = true;
+    if (isGear && data.status !== 'in_use') {
+      rentalWarnings(user.uid, [{ id: data.id, name }]).then(w => { if (live) setPaymentWarnings(w); });
+    } else if (isGear) {
+      loadGearBookings(user.uid, [data.id]).then(bs => { if (live) setReturnBooking(recentBookingFor(bs, data.id)); }).catch(() => {});
+    } else if (data.status !== 'Active' && data.rentalStatus === 'awaiting_payment') {
+      setPaymentWarnings([{ gearId: data.id, gearName: name, bookingId: data.id, clientName: data.bookingClientName || '', startDate: '', endDate: '', payment: { state: 'unpaid', label: 'Hire not marked paid' } }]);
+    }
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid, data?.id, data?.status]);
 
   // Initialize selectedAssignee if already checked out
   useEffect(() => {
@@ -100,6 +123,10 @@ export default function ManualCheckoutModal({ type, data, user, onClose, onSucce
   const handleCheckOut = async () => {
     if (!user) {
       toast.error('You must be logged in to perform check out.');
+      return;
+    }
+    if (paymentWarnings.length > 0 && !releaseUnpaid) {
+      toast.error('This reservation isn\'t paid yet. Tick the box to release it anyway.');
       return;
     }
 
@@ -174,6 +201,22 @@ export default function ManualCheckoutModal({ type, data, user, onClose, onSucce
     if (!user) return;
     setIsSubmitting(true);
     try {
+      let chargeNote = '';
+      if (isGear && logCharge) {
+        if (returnBooking) {
+          const charge = await addRentalCharge(user.uid, returnBooking.id, { kind: chargeDraft.kind, gearId: data.id, gearName: name, description: chargeDraft.description, amount: chargeDraft.amount });
+          chargeNote = ` Charge of ${charge.amount.toFixed(2)} added to the reservation${returnBooking.clientName ? ` for ${returnBooking.clientName}` : ''}.`;
+        } else {
+          const description = chargeDraft.description.trim().slice(0, 300);
+          if (!description) throw new Error('Say what happened, for example "Cracked LCD screen".');
+          const now = new Date().toISOString();
+          await addDoc(collection(db, 'users', user.uid, 'gearLibrary', data.id, 'incidents'), {
+            gearId: data.id, type: chargeDraft.kind === 'missing' ? 'loss' : chargeDraft.kind === 'damage' ? 'damage' : 'other',
+            description, date: now.slice(0, 10), severity: 'medium', resolved: false, createdAt: now,
+          });
+          chargeNote = ' Logged on the item\'s history.';
+        }
+      }
       if (isGear) {
         const gearRef = doc(db, 'users', user.uid, 'gearLibrary', data.id);
         await updateDoc(gearRef, {
@@ -189,7 +232,7 @@ export default function ManualCheckoutModal({ type, data, user, onClose, onSucce
           `Checked in gear "${name}" to Gear Library`,
           { gearId: data.id, status: 'available', gearName: name }
         );
-        toast.success(`"${name}" has been checked in and is now Available.`);
+        toast.success(`"${name}" has been checked in and is now Available.${chargeNote}`);
       } else {
         const listRef = doc(db, 'packingLists', data.id);
         await updateDoc(listRef, {
@@ -289,6 +332,30 @@ export default function ManualCheckoutModal({ type, data, user, onClose, onSucce
                 Returning this asset will update its custody status back to <strong className="text-emerald-600 font-black">AVAILABLE</strong> in the live inventory catalog. Any signed handover releases or checklists will be marked as complete.
               </p>
             </div>
+
+            {isGear && (
+              <div className="border border-neutral-200 p-5 rounded-2xl space-y-3">
+                <label className="flex items-start gap-3 text-sm font-bold text-neutral-900 cursor-pointer">
+                  <input type="checkbox" checked={logCharge} onChange={(e) => setLogCharge(e.target.checked)} className="mt-0.5 w-4 h-4 accent-emerald-600" />
+                  <span>Log damage or a charge</span>
+                </label>
+                {logCharge && (
+                  <>
+                    <p className="text-xs text-neutral-600 leading-relaxed">
+                      {returnBooking
+                        ? `Adds a charge to ${returnBooking.clientName || 'the renter'}'s reservation (${String(returnBooking.startDate).slice(0, 10)} to ${String(returnBooking.endDate).slice(0, 10)}). Invoice it from Listings → Gear bookings.`
+                        : 'This item has no reservation in the last 30 days, so nothing can be charged. The damage is logged on the item\'s history.'}
+                    </p>
+                    <RentalChargeFields
+                      idPrefix="checkin-charge" value={chargeDraft} onChange={setChargeDraft} showAmount={!!returnBooking}
+                      currency={returnBooking?.currency}
+                      inputClass="w-full px-3 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary"
+                      labelClass="text-xs font-bold text-neutral-600"
+                    />
+                  </>
+                )}
+              </div>
+            )}
 
             <button
               onClick={handleCheckIn}
@@ -446,10 +513,23 @@ export default function ManualCheckoutModal({ type, data, user, onClose, onSucce
               </AnimatePresence>
             </div>
 
+            {paymentWarnings.length > 0 && (
+              <div role="alert" className="p-4 rounded-2xl border-2 border-amber-500 bg-amber-50 space-y-2">
+                <p className="text-sm font-black text-amber-900">This reservation isn't paid yet</p>
+                <ul className="space-y-1 text-xs text-amber-900">
+                  {paymentWarnings.map(w => <li key={`${w.gearId}-${w.bookingId}`}>{describeWarning(w)}</li>)}
+                </ul>
+                <label className="flex items-start gap-2 text-xs font-bold text-neutral-900 cursor-pointer">
+                  <input type="checkbox" checked={releaseUnpaid} onChange={(e) => setReleaseUnpaid(e.target.checked)} className="mt-0.5 w-4 h-4 accent-amber-600" />
+                  <span>I've checked the payment and want to check it out anyway</span>
+                </label>
+              </div>
+            )}
+
             {/* Action buttons */}
             <button
               onClick={handleCheckOut}
-              disabled={isSubmitting}
+              disabled={isSubmitting || (paymentWarnings.length > 0 && !releaseUnpaid)}
               className="w-full py-4 bg-primary text-white font-black uppercase tracking-widest text-xs rounded-2xl transition shadow-xl shadow-primary/20 hover:bg-primary/95 flex items-center justify-center gap-2 mt-4"
             >
               {isSubmitting ? (

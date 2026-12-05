@@ -25,8 +25,29 @@ export default function WhatsNewModal({ isOpen, onClose }: WhatsNewModalProps) {
 
   const releases = [
     {
-      version: 'v6.37.0',
+      version: 'v6.38.0',
       tag: 'Latest',
+      tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
+      title: 'Payment Checks and After-Hire Charges',
+      date: 'December 2026',
+      icon: Mail,
+      color: 'text-[#ff4f3a]',
+      updates: [
+        {
+          title: 'A warning before unpaid gear goes out',
+          desc: "The kiosk and manual check-out show when an item's reservation isn't paid, from Frilensa or your own Mark paid, and ask you to confirm before releasing it.",
+          badge: 'New'
+        },
+        {
+          title: 'Charge for damage, missing items and late returns',
+          desc: "Log a charge when you check gear in, or on the reservation in Listings, then put it on a draft invoice in Frilensa and send it from there.",
+          badge: 'New'
+        }
+      ]
+    },
+    {
+      version: 'v6.37.0',
+      tag: 'Previous',
       tagBg: 'bg-[#ff4f3a]/10 text-[#ff4f3a] border-[#ff4f3a]/20 dark:bg-[#ff4f3a]/20 dark:text-[#ff4f3a]',
       title: 'Billing With Frilensa',
       date: 'November 2026',

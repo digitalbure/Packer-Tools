@@ -3,7 +3,7 @@ import { dbAdmin } from "../firebaseAdmin";
 import { authenticateUser } from "../middleware/auth";
 import { rateLimit } from "../middleware/security";
 import {
-  FRILENSA_URL, FrilensaError, SIGNUP_MESSAGES, api, createQuoteForBooking, disconnect, finishConnect, getConnection, handleWebhook, redirectUriFor,
+  FRILENSA_URL, FrilensaError, SIGNUP_MESSAGES, api, createChargesInvoice, createQuoteForBooking, disconnect, finishConnect, getConnection, handleWebhook, redirectUriFor,
   requestRental, setWebhookSecret, startConnect, syncGear, syncGearChanges, type Fetch
 } from "../integrations/frilensa";
 
@@ -19,6 +19,7 @@ import {
  *   PATCH /api/integrations/frilensa            settings (which gear to send)
  *   POST /api/integrations/frilensa/sync        send gear now
  *   POST /api/integrations/frilensa/quote       draft quote in Frilensa from a gear booking
+ *   POST /api/integrations/frilensa/charges     draft invoice in Frilensa for a booking's uninvoiced after-hire charges
  *   DELETE /api/integrations/frilensa           disconnect
  */
 const router = express.Router();
@@ -137,6 +138,13 @@ router.post("/api/integrations/frilensa/quote", authenticateUser, rateLimit("fri
   if (!bookingId) throw new FrilensaError(400, "Choose a booking.");
   const quote = await createQuoteForBooking(dbAdmin, fetchFn, req.user.uid, bookingId, origin(req));
   res.json({ ok: true, quote });
+}));
+
+router.post("/api/integrations/frilensa/charges", authenticateUser, rateLimit("frilensa-charges", 30, 10 * 60 * 1000), wrap(async (req, res) => {
+  const bookingId = String(req.body?.bookingId || "");
+  if (!bookingId) throw new FrilensaError(400, "Choose a booking.");
+  const invoice = await createChargesInvoice(dbAdmin, fetchFn, req.user.uid, bookingId, origin(req));
+  res.json({ ok: true, invoice });
 }));
 
 router.delete("/api/integrations/frilensa", authenticateUser, limit, wrap(async (req, res) => {

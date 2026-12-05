@@ -69,6 +69,7 @@ export default function FrilensaConnect() {
             {busy === 'connect' ? <Loader2 size={16} className="animate-spin" /> : <Link2 size={16} />} Connect Frilensa
           </button>
           <p className="text-xs text-neutral-400">You sign in to Frilensa (or create an account there) and approve access. You can disconnect at any time here or in Frilensa's settings.</p>
+          <p className="text-xs text-neutral-500">New Frilensa accounts are open to businesses in Fiji first. If yours is based elsewhere, Frilensa lets you join its updates list and tells you when it opens in your country. An existing account or an invitation works from anywhere.</p>
         </div>
       ) : (
         <div className="space-y-5">

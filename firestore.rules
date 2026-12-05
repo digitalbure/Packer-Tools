@@ -245,6 +245,14 @@ service cloud.firestore {
              data.endDate is string;
     }
 
+    // A renter's new reservation can't arrive already paid, free, linked to Frilensa or carrying charges: the
+    // check-out payment warning trusts these fields. Only the owner (or an admin) sets them; Frilensa's status
+    // comes from the server (signed webhooks, Admin SDK).
+    function gearBookingCreateTrusted(data) {
+      return !data.keys().hasAny(['frilensa', 'frilensaQuote', 'charges', 'frilensaCharges', 'frilensaChargesPending']) &&
+             (isOwner(data.ownerId) || isAdmin() || !('paymentStatus' in data) || !(data.paymentStatus in ['Deposit Paid', 'Free']));
+    }
+
     function isValidPickupPoint(data) {
       return data.keys().hasAll(['name', 'address']) &&
              data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
@@ -678,7 +686,7 @@ service cloud.firestore {
     // 27. Marketplace Bookings / Rentals
     match /gearBookings/{bookingId} {
       allow read: if isSignedIn() && (resource == null || isOwner(resource.data.ownerId) || (verifiedEmail() && resource.data.clientEmail == request.auth.token.email) || isAdmin());
-      allow create: if isValidGearBooking(incoming());
+      allow create: if isValidGearBooking(incoming()) && gearBookingCreateTrusted(incoming());
       allow update: if isSignedIn() && (isOwner(resource.data.ownerId) || isAdmin());
       allow delete: if isSignedIn() && (isOwner(resource.data.ownerId) || isAdmin());
     }

@@ -2,6 +2,7 @@ import { FieldPath, FieldValue, type CollectionReference, type DocumentReference
 import { dbAdmin } from "../firebaseAdmin";
 import { KioskError, type KioskContext } from "./store";
 import { ownerHasFeature } from "./entitlements";
+import { checkoutWarnings, todayIso } from "../../src/lib/rentalPayment";
 
 /**
  * Server-side kiosk operations. Every function takes a KioskContext (ownerUid + terminalId) that comes from a
@@ -332,4 +333,23 @@ export async function fulfillOrder(ctx: KioskContext, orderId: string) {
     tx.update(orderRef, { status: "fulfilled", fulfilledAt: FieldValue.serverTimestamp(), fulfilledByTerminal: ctx.terminalId });
     return { orderNumber: order.orderNumber, released: ids.length };
   });
+}
+
+/**
+ * Payment warnings before a check-out: items from the owner's gear library that are going out on a reservation
+ * that isn't paid (or only part paid). Read-only; the terminal shows them and the operator decides.
+ */
+export async function rentalCheck(ctx: KioskContext, spec: SourceSpec & { items?: { id: string; name?: string }[] }, today = todayIso()) {
+  if (spec.source === "inventory") return { warnings: [] };
+  const items = (Array.isArray(spec.items) ? spec.items : []).filter(i => validId(i?.id)).slice(0, MAX_ITEMS)
+    .map(i => ({ id: i.id, name: str(i.name, 120) }));
+  if (!items.length) return { warnings: [] };
+  const bookings: any[] = [];
+  const ids = Array.from(new Set(items.map(i => i.id)));
+  for (let i = 0; i < ids.length; i += 30) {
+    // One single-field query (no composite index needed); the owner is checked here, so another owner's booking never counts.
+    const snap = await dbAdmin.collection("gearBookings").where("gearId", "in", ids.slice(i, i + 30)).get();
+    snap.docs.forEach(d => { const b = d.data(); if (b.ownerId === ctx.ownerUid) bookings.push({ id: d.id, ...b }); });
+  }
+  return { warnings: checkoutWarnings(bookings, items, today) };
 }

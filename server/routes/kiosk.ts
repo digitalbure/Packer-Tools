@@ -82,6 +82,10 @@ router.post("/api/kiosk/checkout", requireKiosk, writeLimit, wrap(async (req, re
   res.json(await ops.checkoutItems(req.kiosk, { ...(req.body || {}), ...sourceOf(req.body || {}) }));
 }));
 
+router.post("/api/kiosk/rental-check", requireKiosk, readLimit, wrap(async (req, res) => {
+  res.json(await ops.rentalCheck(req.kiosk, { ...(req.body || {}), ...sourceOf(req.body || {}) }));
+}));
+
 router.post("/api/kiosk/checkin", requireKiosk, writeLimit, wrap(async (req, res) => {
   res.json(await ops.checkinItems(req.kiosk, { ...(req.body || {}), ...sourceOf(req.body || {}) }));
 }));

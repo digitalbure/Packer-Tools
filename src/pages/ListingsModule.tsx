@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { quoteInFrilensa, frilensaStageLabel } from '../lib/frilensa';
+import ReservationCharges from '../components/ReservationCharges';
 import { isFeatureEnabled } from '../lib/featureUtils';
 import '../booking/booking.css';
 import '../marketplace/brand.css';
@@ -1108,6 +1109,8 @@ export default function ListingsModule({ user, adminSettings }: ListingsModulePr
                                   ))}
                                 </div>
                               )}
+
+                              <ReservationCharges booking={booking} ownerUid={user.uid} />
                             </div>
 
                             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '.5rem' }}>

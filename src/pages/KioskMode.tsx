@@ -45,6 +45,8 @@ import { db, handleFirestoreError, OperationType } from '../firebase';
 import { authenticatedFetch } from '../lib/api';
 import { kioskApi, KioskApiError, remember as kioskRemember, hasToken as kioskHasToken } from '../lib/kioskApi';
 import { findItem, checkOutItem, checkInItem, parseScannedValue, ItemConflictError, type ItemSource } from '../lib/kioskOps';
+import { describeWarning, type CheckoutWarning } from '../lib/rentalPayment';
+import { rentalWarnings } from '../lib/rentalChecks';
 import { triggerGoogleChatAlert } from '../services/googleChat';
 import { GearItem, UserProfile, CheckoutRecord, AdminSettings, Container } from '../types';
 import { offlineSync, OfflineOperation } from '../services/offlineSync';
@@ -831,6 +833,9 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
   const [savedSignatureData, setSavedSignatureData] = useState<string | null>(null);
   const [releaseOfficerName, setReleaseOfficerName] = useState<string>('');
   const [isLoading, setIsLoading] = useState(false);
+  // Items going out on a reservation that isn't paid: shown before release, and the operator must confirm.
+  const [paymentWarnings, setPaymentWarnings] = useState<CheckoutWarning[]>([]);
+  const [releaseUnpaid, setReleaseUnpaid] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
   
   const [isConfigOpen, setIsConfigOpen] = useState(false);
@@ -1129,6 +1134,23 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
   const viaKioskApi = () => apiMode && isOnline && kioskHasToken();
   const describeKioskError = (err: unknown, fallback: string) =>
     err instanceof KioskApiError ? err.describe() : err instanceof ItemConflictError ? err.message : fallback;
+
+  // Before release: does anything in the cart belong to a reservation that hasn't been paid?
+  useEffect(() => {
+    setReleaseUnpaid(false);
+    if (step !== 'item_released' || lastOrderReceipt || action !== 'checkout' || activeSourceType === 'customInventory' || cart.length === 0) {
+      setPaymentWarnings([]);
+      return;
+    }
+    let live = true;
+    const items = cart.map(({ item }) => ({ id: item.id, name: item.name }));
+    const check = viaKioskApi()
+      ? kioskApi.rentalCheck({ items }).catch(() => [] as CheckoutWarning[])
+      : rentalWarnings(pairedUid || initialUser?.uid || '', items);
+    check.then(w => { if (live) setPaymentWarnings(w); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, lastOrderReceipt, action, cart, activeSourceType, pairedUid, initialUser?.uid]);
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -1526,6 +1548,10 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
       const checkoutItems: any[] = [];
       const sigData = savedSignatureData || sigCanvas.current?.toDataURL() || undefined;
       const nowMs = Date.now();
+      // Kept on the check-out record when the operator released gear on an unpaid reservation.
+      const unpaidNote = paymentWarnings.length && releaseUnpaid
+        ? `. Released before payment: ${paymentWarnings.map(w => `${w.gearName} (${w.payment.label})`).join('; ')}`
+        : '';
 
       const viaApiNow = viaKioskApi();
       if (viaApiNow) {
@@ -1536,7 +1562,7 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
           holder: { name: guestInfo.name || initialUser?.displayName || 'Terminal Guest', email: guestInfo.email || initialUser?.email || '' },
           signature: sigData || null,
           expectedReturnDate: guestInfo.expectedReturnDate || undefined,
-          notes: `Bulk checked out via Gear Terminal at ${new Date().toLocaleString()}`,
+          notes: `Bulk checked out via Gear Terminal at ${new Date().toLocaleString()}${unpaidNote}`,
         });
       }
 
@@ -1600,7 +1626,7 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
             terminalId,
           }, {
             signature: sigData || null,
-            notes: `Bulk checked out via Gear Terminal at ${new Date().toLocaleString()}`
+            notes: `Bulk checked out via Gear Terminal at ${new Date().toLocaleString()}${unpaidNote}`
           });
         }
 
@@ -4633,6 +4659,26 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
                     </div>
                   </div>
 
+                  {paymentWarnings.length > 0 && (
+                    <div role="alert" className="p-5 rounded-3xl border-2 border-amber-500 bg-amber-50 space-y-3 text-left">
+                      <h3 className="text-sm font-black text-amber-900">
+                        {paymentWarnings.length === 1 ? 'This reservation isn\'t paid yet' : `${paymentWarnings.length} reservations aren't paid yet`}
+                      </h3>
+                      <ul className="space-y-1 text-sm text-amber-900">
+                        {paymentWarnings.map(w => <li key={`${w.gearId}-${w.bookingId}`}>{describeWarning(w)}</li>)}
+                      </ul>
+                      <label className="flex items-start gap-3 text-sm font-bold text-neutral-900 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={releaseUnpaid}
+                          onChange={(e) => setReleaseUnpaid(e.target.checked)}
+                          className="mt-0.5 w-5 h-5 accent-amber-600"
+                        />
+                        <span>I've checked the payment and want to release it anyway</span>
+                      </label>
+                    </div>
+                  )}
+
                   {/* Footer CTAs */}
                   <div className="pt-4 border-t border-neutral-100 flex flex-col sm:flex-row gap-4">
                     <button
@@ -4644,7 +4690,7 @@ const KioskMode: React.FC<KioskModeProps> = ({ user: initialUser, adminSettings 
                     </button>
                     <button
                       type="button"
-                      disabled={isLoading}
+                      disabled={isLoading || (paymentWarnings.length > 0 && !releaseUnpaid)}
                       onClick={() => handleCheckout()}
                       className="flex-[2] py-5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl text-sm font-black uppercase tracking-widest transition shadow-xl shadow-emerald-500/20 flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50"
                     >

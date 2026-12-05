@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import type { Firestore } from "firebase-admin/firestore";
+import { chargeKindLabel, chargesReference, parseChargesReference, MAX_CHARGES, type RentalCharge } from "../../src/lib/rentalPayment";
 
 /**
  * Frilensa (invoicing and bookkeeping, frilensa.com) connection for a Packer Tools user.
@@ -7,7 +8,8 @@ import type { Firestore } from "firebase-admin/firestore";
  * Packer Tools stays in charge of the gear; Frilensa handles the money. The user connects with Frilensa's
  * OAuth (authorization code + PKCE, dynamic client registration), and the server then:
  *  - sends their gear to Frilensa (PUT/POST /api/v1/gear): a copy they can turn into services and listings;
- *  - creates draft quotes in Frilensa from Packer Tools rental bookings (POST /api/v1/documents).
+ *  - creates draft quotes in Frilensa from Packer Tools rental bookings (POST /api/v1/documents);
+ *  - creates draft invoices for after-hire charges (damage, missing items, late returns) on a rental.
  * Frilensa's API only reads and creates drafts: nothing is sent to a client or marked paid from here.
  *
  * Server-only collections (Firestore rules deny clients): frilensaConnections/{uid} (tokens, encrypted
@@ -366,12 +368,8 @@ export function quoteForBooking(b: any, clientId: string, opts: { linked?: boole
   };
 }
 
-/** Creates a draft quote in Frilensa for one of the user's gear bookings, with the client found or added. */
-export async function createQuoteForBooking(db: Firestore, fetchFn: Fetch, uid: string, bookingId: string, origin = "") {
-  const ref = db.collection("gearBookings").doc(String(bookingId).slice(0, 200));
-  const snap = await ref.get();
-  const b = snap.data();
-  if (!b || b.ownerId !== uid) throw new FrilensaError(404, "Booking not found.");
+/** The renter as a Frilensa client: found by email, or added. */
+async function clientForBooking(db: Firestore, fetchFn: Fetch, uid: string, b: any): Promise<string> {
   const email = String(b.clientEmail || "").trim().toLowerCase();
   const name = String(b.clientName || "").trim() || email || "Packer Tools client";
   let clientId = "";
@@ -384,6 +382,16 @@ export async function createQuoteForBooking(db: Firestore, fetchFn: Fetch, uid: 
     clientId = created.client?.id;
     if (!clientId) throw new FrilensaError(502, "Frilensa didn't add the client. Try again.");
   }
+  return clientId;
+}
+
+/** Creates a draft quote in Frilensa for one of the user's gear bookings, with the client found or added. */
+export async function createQuoteForBooking(db: Firestore, fetchFn: Fetch, uid: string, bookingId: string, origin = "") {
+  const ref = db.collection("gearBookings").doc(String(bookingId).slice(0, 200));
+  const snap = await ref.get();
+  const b = snap.data();
+  if (!b || b.ownerId !== uid) throw new FrilensaError(404, "Booking not found.");
+  const clientId = await clientForBooking(db, fetchFn, uid, b);
   const linked = !!b.gearId && (await db.collection("users").doc(uid).collection("gearLibrary").doc(String(b.gearId)).get()).exists;
   const out = await api(db, fetchFn, uid, "POST", "/documents", quoteForBooking({ ...b, id: snap.id }, clientId, { linked, origin }));
   const doc = out.document || {};
@@ -393,6 +401,84 @@ export async function createQuoteForBooking(db: Firestore, fetchFn: Fetch, uid: 
   };
   await ref.update({ frilensaQuote });
   return frilensaQuote;
+}
+
+// ---------- After-hire charges → draft invoice ----------
+
+const CHARGE_LEASE_MS = 60_000;
+
+/** The draft invoice for a batch of a rental's charges. Each batch has its own reference, so a retry never doubles it. */
+export function chargesInvoiceForBooking(b: any, clientId: string, n: number, charges: RentalCharge[], origin = "") {
+  const dates = isDay(b.startDate) && isDay(b.endDate) ? ` (${String(b.startDate).slice(0, 10)} to ${String(b.endDate).slice(0, 10)})` : "";
+  return {
+    type: "invoice", clientId,
+    items: charges.map(c => ({
+      name: `${chargeKindLabel(c.kind)}: ${c.gearName || "Item"}`.slice(0, 200),
+      description: String(c.description || "").slice(0, 300),
+      quantity: 1, rate: Math.round(Number(c.amount) * 100) / 100
+    })),
+    source: { app: "Packer Tools", reference: chargesReference(String(b.id), n), ...(origin ? { url: `${origin}/listings` } : {}) },
+    notes: `Charges after the hire of ${b.gearName || "gear"}${dates}. From Packer Tools booking ${b.id}.`
+  };
+}
+
+/**
+ * Puts a rental's uninvoiced charges on a new draft invoice in Frilensa. The charges are picked and numbered in a
+ * transaction first (a lease stops two presses running at once); a retry after a failure sends the same batch
+ * under the same reference, which Frilensa answers with the invoice it already made.
+ */
+export async function createChargesInvoice(db: Firestore, fetchFn: Fetch, uid: string, bookingId: string, origin = "", nowMs = Date.now()) {
+  const ref = db.collection("gearBookings").doc(String(bookingId).slice(0, 200));
+  const conn = await getConnection(db, uid);
+  if (!conn) throw new FrilensaError(409, "Connect Frilensa first (Profile → Frilensa).");
+  if (!conn.scope.includes("draft")) throw new FrilensaError(403, "Packer Tools has read-only access to your Frilensa. Connect again and allow drafts.");
+
+  const batch = await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const b = snap.data();
+    if (!b || b.ownerId !== uid) throw new FrilensaError(404, "Booking not found.");
+    const charges: RentalCharge[] = (Array.isArray(b.charges) ? b.charges : []).slice(0, MAX_CHARGES);
+    const pending = b.frilensaChargesPending;
+    if (pending && Array.isArray(pending.chargeIds) && pending.chargeIds.length) {
+      if (nowMs - Date.parse(pending.at || "") < CHARGE_LEASE_MS) throw new FrilensaError(409, "These charges are being sent to Frilensa already. Wait a moment.");
+      const ids = new Set<string>(pending.chargeIds);
+      const again = charges.filter(c => ids.has(c.id) && !c.invoice);
+      if (again.length) {
+        tx.update(ref, { frilensaChargesPending: { ...pending, at: new Date(nowMs).toISOString() } });
+        return { b: { ...b, id: snap.id }, n: Number(pending.n), charges: again };
+      }
+    }
+    const todo = charges.filter(c => !c.invoice && Number(c.amount) > 0);
+    if (!todo.length) throw new FrilensaError(400, "There are no charges to invoice. Add a charge first.");
+    const n = (Array.isArray(b.frilensaCharges) ? b.frilensaCharges.length : 0) + 1;
+    tx.update(ref, { frilensaChargesPending: { n, chargeIds: todo.map(c => c.id), at: new Date(nowMs).toISOString() } });
+    return { b: { ...b, id: snap.id }, n, charges: todo };
+  });
+
+  let out: any;
+  try {
+    const clientId = await clientForBooking(db, fetchFn, uid, batch.b);
+    out = await api(db, fetchFn, uid, "POST", "/documents", chargesInvoiceForBooking(batch.b, clientId, batch.n, batch.charges, origin));
+  } catch (err) {
+    // Free the lease so the user can try again straight away; the same batch and reference are kept for that retry.
+    await ref.update({ "frilensaChargesPending.at": new Date(0).toISOString() }).catch(() => {});
+    throw err;
+  }
+  const d = out.document || {};
+  const invoice = {
+    n: batch.n, id: d.id || "", number: d.number || "", total: d.total ?? null, appUrl: d.appUrl || "",
+    status: d.status || "draft", amountPaid: d.amountPaid ?? 0, onlineUrl: d.onlineUrl || "",
+    chargeIds: batch.charges.map(c => c.id), createdAt: new Date(nowMs).toISOString()
+  };
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const b = snap.data() || {};
+    const ids = new Set(invoice.chargeIds);
+    const charges = (Array.isArray(b.charges) ? b.charges : []).map((c: RentalCharge) => ids.has(c.id) ? { ...c, invoice: { n: invoice.n, id: invoice.id, number: invoice.number } } : c);
+    const list = (Array.isArray(b.frilensaCharges) ? b.frilensaCharges : []).filter((i: any) => i.n !== invoice.n);
+    tx.update(ref, { charges, frilensaCharges: [...list, invoice].sort((a: any, z: any) => a.n - z.n), frilensaChargesPending: null });
+  });
+  return invoice;
 }
 
 // ---------- Webhooks (status back from Frilensa) ----------
@@ -447,6 +533,28 @@ export async function applyWebhook(db: Firestore, fetchFn: Fetch, uid: string, e
   } else return { applied: false, reason: "ignored event" };
 
   if (!ours(source)) return { applied: false, reason: "not a Packer Tools rental" };
+  // A charges invoice (damage, late return): its status goes on that invoice, never on the rental's own stage.
+  const charges = parseChargesReference(source.reference);
+  if (charges) {
+    if (!/^document\./.test(event)) return { applied: false, reason: "ignored event" };
+    const doc = (summary as any).document || {};
+    const cref = db.collection("gearBookings").doc(charges.bookingId);
+    return db.runTransaction(async tx => {
+      const snap = await tx.get(cref);
+      const b = snap.data();
+      if (!b || b.ownerId !== uid) return { applied: false, reason: "rental not found" };
+      const list: any[] = Array.isArray(b.frilensaCharges) ? b.frilensaCharges : [];
+      const i = list.findIndex(x => Number(x.n) === charges.n);
+      if (i < 0) return { applied: false, reason: "charges invoice not found" };
+      if (time(updatedAt) && time(updatedAt) < time(list[i].updatedAt)) return { applied: false, reason: "older than what is stored" };
+      const next = [...list];
+      next[i] = { ...list[i], status: stage === "paid" ? "paid" : stage === "part_paid" ? "part_paid" : (doc.status || list[i].status),
+        amountPaid: doc.amountPaid ?? list[i].amountPaid ?? 0, total: doc.total ?? list[i].total ?? null,
+        onlineUrl: doc.onlineUrl || list[i].onlineUrl || "", updatedAt: updatedAt || new Date().toISOString() };
+      tx.update(cref, { frilensaCharges: next });
+      return { applied: true, stage, charges: charges.n };
+    });
+  }
   const ref = db.collection("gearBookings").doc(source.reference);
   let gearId = "";
   const result = await db.runTransaction(async tx => {

@@ -265,6 +265,56 @@ try { await f.requestRental(dbAdmin, fetchFn, rr({ reference: "Req2Abcd1234", st
 catch (e: any) { check("a refusal (409) keeps Frilensa's own message", e.status === 409 && e.message === "FX6: unavailable from 2031-01-01 to 2031-01-03 (Booked).", e.message); }
 check("a refused request isn't remembered", !(await dbAdmin.collection("frilensaRequests").doc("Req2Abcd1234").get()).exists);
 
+// ---- after-hire charges → draft invoice ----
+const { newCharge } = await import("../src/lib/rentalPayment");
+const mk = (kind: any, description: string, amount: number) => newCharge({ kind, gearId: "cam", gearName: "FX6", description, amount }) as any;
+const c1 = mk("damage", "Cracked LCD", 250), c2 = mk("late", "Two days late", 50);
+const stageBefore = (await rental("bk1")).frilensa?.stage;
+await dbAdmin.collection("gearBookings").doc("bk1").update({ charges: [c1, c2] });
+const ci = f.chargesInvoiceForBooking({ id: "bk1", gearName: "FX6", startDate: "2026-12-01", endDate: "2026-12-03" }, "c1", 1, [c1, c2], "https://packer.tools");
+check("charges invoice: an invoice with one line per charge", ci.type === "invoice" && ci.items.length === 2 && ci.items[0].name === "Damage: FX6" && ci.items[0].rate === 250 && ci.items[1].name === "Late return: FX6" && ci.items[0].description === "Cracked LCD", JSON.stringify(ci.items));
+check("charges invoice: its own reference per batch, never the rental's", ci.source.reference === "bk1:charges:1" && ci.source.app === "Packer Tools" && /2026-12-01 to 2026-12-03/.test(ci.notes));
+const docsBefore = fr.docs.length;
+const inv1 = await f.createChargesInvoice(dbAdmin, fetchFn, U, "bk1", "https://packer.tools");
+const sent = fr.docs[fr.docs.length - 1];
+check("creates one draft invoice for the charges", fr.docs.length === docsBefore + 1 && sent.type === "invoice" && sent.items.length === 2 && sent.total === 300 && sent.source.reference === "bk1:charges:1", JSON.stringify(sent.items));
+check("the invoice goes to the rental's client", sent.clientId === fr.people[0].id);
+let rb = await rental("bk1");
+check("each charge is marked with its invoice; the invoice is kept on the rental", rb.charges.every((c: any) => c.invoice?.n === 1 && c.invoice?.number === inv1.number) && rb.frilensaCharges.length === 1 && rb.frilensaCharges[0].appUrl === inv1.appUrl && rb.frilensaChargesPending === null, JSON.stringify(rb.frilensaCharges));
+check("nothing new to invoice is refused", await rejects(f.createChargesInvoice(dbAdmin, fetchFn, U, "bk1"), 400));
+const c3 = mk("missing", "Charger not returned", 40);
+await dbAdmin.collection("gearBookings").doc("bk1").update({ charges: [...rb.charges, c3] });
+const inv2 = await f.createChargesInvoice(dbAdmin, fetchFn, U, "bk1");
+check("a later charge goes on a second invoice, alone", inv2.n === 2 && fr.docs[fr.docs.length - 1].items.length === 1 && fr.docs[fr.docs.length - 1].source.reference === "bk1:charges:2" && inv2.id !== inv1.id);
+const c4 = mk("cleaning", "Sand in the case", 30), c5 = mk("other", "Lost lens cap", 15);
+rb = await rental("bk1");
+await dbAdmin.collection("gearBookings").doc("bk1").update({ charges: [...rb.charges, c4] });
+fr.plan402 = true;
+check("a plan limit while invoicing is refused", await rejects(f.createChargesInvoice(dbAdmin, fetchFn, U, "bk1"), 402));
+fr.plan402 = false;
+rb = await rental("bk1");
+check("after a failure the batch is kept and the lease freed", rb.frilensaChargesPending?.n === 3 && rb.frilensaChargesPending.chargeIds.join() === c4.id && Date.parse(rb.frilensaChargesPending.at) === 0 && !rb.charges.find((c: any) => c.id === c4.id).invoice);
+await dbAdmin.collection("gearBookings").doc("bk1").update({ charges: [...rb.charges, c5] });
+const inv3 = await f.createChargesInvoice(dbAdmin, fetchFn, U, "bk1");
+rb = await rental("bk1");
+check("the retry sends the same batch under the same reference; a charge added meanwhile waits", inv3.n === 3 && fr.docs[fr.docs.length - 1].items.length === 1 && fr.docs[fr.docs.length - 1].items[0].rate === 30 && !rb.charges.find((c: any) => c.id === c5.id).invoice, JSON.stringify(fr.docs[fr.docs.length - 1].items));
+await dbAdmin.collection("gearBookings").doc("bk1").update({ frilensaChargesPending: { n: 4, chargeIds: [c5.id], at: new Date().toISOString() } });
+check("a second press while one is running is refused", await rejects(f.createChargesInvoice(dbAdmin, fetchFn, U, "bk1"), 409));
+await dbAdmin.collection("gearBookings").doc("bk1").update({ frilensaChargesPending: null });
+check("someone else's rental is refused", await rejects(f.createChargesInvoice(dbAdmin, fetchFn, U, "bkOther"), 404));
+check("without a connection it asks to connect", await rejects(f.createChargesInvoice(dbAdmin, fetchFn, OTHER, "bk1"), 409));
+
+const chargesEvent = (status: string, n: number, updatedAt: string) => ({ document: { id: "inv", number: "INV-9", type: "invoice", status, total: 300, amountPaid: status === "paid" ? 300 : 100, updatedAt, source: { app: "Packer Tools", reference: `bk1:charges:${n}` } } });
+w = await deliver("document.part_paid", chargesEvent("partial", 1, T1), "dc1");
+rb = await rental("bk1");
+check("a payment on a charges invoice shows on that invoice", w.applied && rb.frilensaCharges[0].status === "part_paid" && rb.frilensaCharges[0].amountPaid === 100, JSON.stringify(w));
+check("and never moves the rental's own stage", rb.frilensa?.stage === stageBefore, `${rb.frilensa?.stage} vs ${stageBefore}`);
+await deliver("document.paid", chargesEvent("paid", 1, T2), "dc2");
+w = await deliver("document.part_paid", chargesEvent("partial", 1, T0), "dc3");
+check("charges invoice paid; an older event can't undo it", (await rental("bk1")).frilensaCharges[0].status === "paid" && w.applied === false);
+w = await deliver("document.paid", chargesEvent("paid", 9, T2), "dc4");
+check("an unknown charges invoice is ignored", w.applied === false);
+
 // ---- connection removed in Frilensa ----
 fr.access.clear();
 check("a removed connection asks to reconnect", await rejects(f.api(dbAdmin, fetchFn, U, "GET", "/me"), 409));

@@ -92,6 +92,9 @@ export const kioskApi = {
     deviceFetch('GET', '/api/kiosk/items' + qs(params)),
   checkout: (b: Source & { items: { id: string; qty?: number }[]; holder?: { name?: string; email?: string }; signature?: string | null; expectedReturnDate?: string; notes?: string; orderNumber?: string }) =>
     deviceFetch('POST', '/api/kiosk/checkout', b),
+  /** Payment warnings for items about to go out on an unpaid reservation (see src/lib/rentalPayment.ts). */
+  rentalCheck: async (b: Source & { items: { id: string; name?: string }[] }) =>
+    ((await deviceFetch('POST', '/api/kiosk/rental-check', b)).warnings ?? []) as import('./rentalPayment').CheckoutWarning[],
   checkin: (b: Source & { items: { id: string }[]; holder?: { name?: string; email?: string }; notes?: string }) =>
     deviceFetch('POST', '/api/kiosk/checkin', b),
   createOrder: (b: { items: { id: string; qty?: number }[]; guest?: { name?: string; email?: string } }) => deviceFetch('POST', '/api/kiosk/orders', b),
